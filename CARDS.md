@@ -1,12 +1,14 @@
-# One Punch Man - Cards v0.2
+# One Punch Man - Cards v0.3
 
 Generated from `game/cards.json` by `game/build.py` - don't edit by hand.
 
 Legend: `#` = health cell (monster) / hole (move stencil), `.` = empty.
 Monster grids include 1 empty border cell(s) on every side.
 
+Hiring cost depends on the hero's class when hired: C 1, B 2, A 3, S 4. Rehiring your own hero: 1.
+
 Hero card fields:
-- Cost: money to hire.
+- Lives: damage counters the hero can take; at full counters the hero is out for the encounter.
 - Moves: the hero's move for each class (C / B / A / S). Stencils are in the Moves section.
 - Attack: what the hero does when deployed (uses a player's turn).
 - Support: happens at the end of the round if the hero is hired but didn't attack.
@@ -19,97 +21,98 @@ Monster card fields:
 ---------------------------------------------------------------- HEROES
 
 ### Mumen Rider
-Cost: 1
+Lives: 2
 Moves: C One-Two · B Combo · A Arch · S Double Fist
 Attack: one move of current class or lower.
 Support: rescue 1 civilian (A/S: 2).
 
 ### Snek
-Cost: 1
+Lives: 2
 Moves: C One-Two · B Hook · A Zigzag · S Charge
 Attack: one move of current class or lower. Ambitious: if this attack kills the monster, Snek moves up 1 extra ladder slot.
 Support: none.
 
 ### Zombieman
-Cost: 2
+Lives: 5
 Moves: C Jab · B One-Two · A Combo · S Barrage
 Attack: one move of current class or lower. Can attack twice per round.
 Support: none.
 
 ### Puri-Puri Prisoner
-Cost: 2
+Lives: 3
 Moves: C Hook · B Arch · A Bear Hug · S Grand Hug
 Attack: one move of current class or lower.
 Support: rescue 1 civilian.
 
 ### Metal Bat
-Cost: 2
+Lives: 4
 Moves: C One-Two · B Hammer · A Double Fist · S Wall
 Attack: one move of current class or lower. If he attacked this same monster in an earlier round, also cross out 1 more health cell anywhere.
 Support: none.
 
 ### Fubuki
-Cost: 2
+Lives: 2
 Moves: C One-Two · B Block · A Gate · S Crush
 Attack: one move of current class or lower.
 Support: +1 money.
 
 ### Drive Knight
-Cost: 2
+Lives: 3
 Moves: C Hook · B Zigzag · A Cascade · S Long Cascade
 Attack: one move of current class or lower. May mirror it.
 Support: none.
 
 ### Tank-Top Master
-Cost: 2
+Lives: 3
 Moves: C One-Two · B Hammer · A Tank Press · S Avalanche
 Attack: one move of current class or lower.
 Support: this round's toll -1.
 
 ### King
-Cost: 2
+Lives: 1
 Moves: none.
 Attack: crosses nothing. Instead, Saitama appears right now: take him out of the hero deck (or discard pile).
 Support: none.
 
 ### Genos
-Cost: 3
+Lives: 3
 Moves: C Combo · B Barrage · A Beam · S Mega Beam
 Attack: one move of current class or lower.
 Support: cross out 1 health cell anywhere.
 
 ### Child Emperor
-Cost: 3
+Lives: 2
 Moves: C Twin Strike · B Four Corners · A Gadget Spread · S Missile Rain
 Attack: one move of current class or lower.
 Support: look at the top 3 hero cards and put them back in any order (can delay Saitama).
 
 ### Flashy Flash
-Cost: 3
+Lives: 2
 Moves: C Jab · B Twin Strike · A Flicker · S Lightning Step
 Attack: one move of current class or lower. Attacking with Flash doesn't end your turn; take another action.
 Support: none.
 
 ### Silver Fang
-Cost: 4
+Lives: 3
 Moves: C Slip · B Flowing Strike · A Cascade · S Torrent
 Attack: one move of current class or lower.
 Support: once per encounter, move a hero ranked below him up 1 ladder slot.
 
 ### Atomic Samurai
-Cost: 4
+Lives: 3
 Moves: C Twin Strike · B Cross Cut · A Big X · S Blade Storm
 Attack: one move of current class or lower.
 Support: none.
 
 ### Tatsumaki
-Cost: 5
+Lives: 2
 Moves: C Twin Strike · B Burst · A Ring · S Psychic Ring
 Attack: one move of current class or lower.
 Support: this round's toll -1.
 
 ### Saitama
-Cost: not hireable.
+Lives: -
+Not hireable.
 Moves: none.
 Attack: none.
 Support: none.

@@ -1,9 +1,8 @@
 {
- "version": "0.2",
+ "version": "0.3",
  "setup": {
   "civilians": 30,
   "money": 5,
-  "rosterSize": 3,
   "civiliansPerMoney": 3,
   "regrowth": 2,
   "ladder": {
@@ -18,7 +17,16 @@
    "elder-centipede",
    "boros"
   ],
-  "gridPadding": 1
+  "gridPadding": 1,
+  "rosterExtra": 1,
+  "classCost": {
+   "C": 1,
+   "B": 2,
+   "A": 3,
+   "S": 4
+  },
+  "rehireCost": 1,
+  "favoriteChoices": 2
  },
  "moves": [
   {
@@ -342,7 +350,7 @@
   {
    "id": "mumen-rider",
    "name": "Mumen Rider",
-   "cost": 1,
+   "lives": 2,
    "moves": {
     "C": "one-two",
     "B": "combo",
@@ -363,7 +371,7 @@
   {
    "id": "snek",
    "name": "Snek",
-   "cost": 1,
+   "lives": 2,
    "moves": {
     "C": "one-two",
     "B": "hook",
@@ -379,7 +387,7 @@
   {
    "id": "zombieman",
    "name": "Zombieman",
-   "cost": 2,
+   "lives": 5,
    "moves": {
     "C": "jab",
     "B": "one-two",
@@ -395,7 +403,7 @@
   {
    "id": "puri-puri-prisoner",
    "name": "Puri-Puri Prisoner",
-   "cost": 2,
+   "lives": 3,
    "moves": {
     "C": "hook",
     "B": "arch",
@@ -416,7 +424,7 @@
   {
    "id": "metal-bat",
    "name": "Metal Bat",
-   "cost": 2,
+   "lives": 4,
    "moves": {
     "C": "one-two",
     "B": "hammer",
@@ -432,7 +440,7 @@
   {
    "id": "fubuki",
    "name": "Fubuki",
-   "cost": 2,
+   "lives": 2,
    "moves": {
     "C": "one-two",
     "B": "block",
@@ -448,7 +456,7 @@
   {
    "id": "drive-knight",
    "name": "Drive Knight",
-   "cost": 2,
+   "lives": 3,
    "moves": {
     "C": "hook",
     "B": "zigzag",
@@ -464,7 +472,7 @@
   {
    "id": "tank-top-master",
    "name": "Tank-Top Master",
-   "cost": 2,
+   "lives": 3,
    "moves": {
     "C": "one-two",
     "B": "hammer",
@@ -480,7 +488,7 @@
   {
    "id": "king",
    "name": "King",
-   "cost": 2,
+   "lives": 1,
    "moves": null,
    "attack": "crosses nothing. Instead, Saitama appears right now: take him out of the hero deck (or discard pile).",
    "support": "none.",
@@ -491,7 +499,7 @@
   {
    "id": "genos",
    "name": "Genos",
-   "cost": 3,
+   "lives": 3,
    "moves": {
     "C": "combo",
     "B": "barrage",
@@ -507,7 +515,7 @@
   {
    "id": "child-emperor",
    "name": "Child Emperor",
-   "cost": 3,
+   "lives": 2,
    "moves": {
     "C": "twin-strike",
     "B": "four-corners",
@@ -523,7 +531,7 @@
   {
    "id": "flashy-flash",
    "name": "Flashy Flash",
-   "cost": 3,
+   "lives": 2,
    "moves": {
     "C": "jab",
     "B": "twin-strike",
@@ -539,7 +547,7 @@
   {
    "id": "silver-fang",
    "name": "Silver Fang",
-   "cost": 4,
+   "lives": 3,
    "moves": {
     "C": "slip",
     "B": "flowing-strike",
@@ -555,7 +563,7 @@
   {
    "id": "atomic-samurai",
    "name": "Atomic Samurai",
-   "cost": 4,
+   "lives": 3,
    "moves": {
     "C": "twin-strike",
     "B": "cross-cut",
@@ -569,7 +577,7 @@
   {
    "id": "tatsumaki",
    "name": "Tatsumaki",
-   "cost": 5,
+   "lives": 2,
    "moves": {
     "C": "twin-strike",
     "B": "burst",

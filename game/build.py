@@ -26,8 +26,9 @@ out = [f"# One Punch Man - Cards v{V}", "",
        "Generated from `game/cards.json` by `game/build.py` - don't edit by hand.", "",
        "Legend: `#` = health cell (monster) / hole (move stencil), `.` = empty.",
        f"Monster grids include {PAD} empty border cell(s) on every side.", "",
+       "Hiring cost depends on the hero's class when hired: " + ', '.join(f"{c} {v}" for c, v in data['setup']['classCost'].items()) + f". Rehiring your own hero: {data['setup']['rehireCost']}.", "",
        "Hero card fields:",
-       "- Cost: money to hire.",
+       "- Lives: damage counters the hero can take; at full counters the hero is out for the encounter.",
        "- Moves: the hero's move for each class (C / B / A / S). Stencils are in the Moves section.",
        "- Attack: what the hero does when deployed (uses a player's turn).",
        "- Support: happens at the end of the round if the hero is hired but didn't attack.", "",
@@ -38,10 +39,10 @@ out = [f"# One Punch Man - Cards v{V}", "",
        "-" * 64 + " HEROES", ""]
 for h in data['heroes']:
     mv = ' · '.join(f"{c} {moves[h['moves'][c]]['name']}" for c in 'CBAS') if h['moves'] else 'none.'
-    out += [f"### {h['name']}", f"Cost: {h['cost']}", f"Moves: {mv}",
+    out += [f"### {h['name']}", f"Lives: {h['lives']}", f"Moves: {mv}",
             f"Attack: {h['attack']}", f"Support: {h['support']}", ""]
 s = data['saitama']
-out += [f"### {s['name']}", "Cost: not hireable.", "Moves: none.", "Attack: none.", "Support: none."]
+out += [f"### {s['name']}", "Lives: -", "Not hireable.", "Moves: none.", "Attack: none.", "Support: none."]
 out += [t for t in s['text'] if not t.startswith('Not hireable')] + [""]
 out += ["-" * 64 + " MOVES (stencils, shared between heroes)", ""]
 for m in data['moves']:
