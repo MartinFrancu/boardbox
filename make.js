@@ -49,21 +49,41 @@ const night = [
   { t: 'Bees', i: '🐝', x: '🌸 +1' },
   { t: 'Snails', i: '🐌', x: '🚫💧 ➜ −🌱' },
 ];
+// Swap every emoji for an OpenMoji line-art SVG from icons/ (coloring-book look).
+// To add new icons: OPENMOJI=<path to openmoji package> node make.js  (copies from its black/svg).
+function lineArt(h) {
+  const re = /\p{Extended_Pictographic}(?:\uFE0F|\u200D(?:\p{Extended_Pictographic}|\u2B1B)\uFE0F?)*/gu;
+  const missing = new Set();
+  const out = h.replace(re, m => {
+    const full = [...m].map(c => c.codePointAt(0).toString(16).toUpperCase()).join('-');
+    for (const name of [full, full.replace(/-FE0F/g, '')]) {
+      const f = `icons/${name}.svg`;
+      if (!fs.existsSync(f) && process.env.OPENMOJI) {
+        const src = `${process.env.OPENMOJI}/black/svg/${name}.svg`;
+        if (fs.existsSync(src)) { fs.mkdirSync('icons', { recursive: true }); fs.copyFileSync(src, f); }
+      }
+      if (fs.existsSync(f)) return `<img class="e" src="../${f}">`;
+    }
+    missing.add(m); return m;
+  });
+  if (missing.size) console.log('MISSING icons:', [...missing].join(' '));
+  return out;
+}
 function rep(n, o) { return Array.from({ length: n }, () => o); }
 
 // ---------- CARDS ----------
 const cols = ['😀', '🙂', '😐', '😠'];
-const dayCard = d => `<div class="card"><div class="hd" style="background:${d.c}"></div>
+const dayCard = d => `<div class="card"><div class="hd"></div>
   <div class="big">${d.i}</div><div class="tx">${d.x}</div><div class="water">💧</div></div>`;
-const stemCard = s => `<div class="card half" style="border-left:8mm solid ${s.c}">
+const stemCard = s => `<div class="card half"><div class="bar"></div>
   <div class="sic">${s.i}</div><div class="stx">${s.x}</div></div>`;
-const villCard = v => `<div class="card ${v.a ? 'animal' : ''}"><div class="hd" style="background:${v.a ? '#c96' : '#8ab'}"></div>
+const villCard = v => `<div class="card ${v.a ? 'animal' : ''}"><div class="hd"></div>
   <div class="big">${v.i}</div><div class="want"><span>${v.w}</span></div>
   <table class="pay"><tr>${cols.map(c => `<td class="face">${c}</td>`).join('')}</tr><tr>${v.v.map(n => `<td><b>${n}</b>😊</td>`).join('')}</tr></table>
   ${v.a ? `<div class="tx">😠👋 ➜ ${v.a}</div>` : ''}</div>`;
 const nightCard = n => `<div class="card night"><div class="hd">🌙</div><div class="big">${n.i}</div>
   <div class="tx">${n.x}</div></div>`;
-const bedCard = n => `<div class="card bed"><div class="hd" style="background:#7a5230">${n}</div>
+const bedCard = n => `<div class="card bed"><div class="hd">${n}</div>
   <div class="soil"></div><div class="tx">⬇️ 🪵 🐈</div></div>`;
 const back = (label, color) => `<div class="card back" style="background:${color}"><div>${label}</div></div>`;
 
@@ -93,42 +113,42 @@ const css = `
 @page { size: A4; margin: 0 }
 @page land { size: A4 landscape; margin: 0 }
 * { box-sizing: border-box }
-body { margin: 0; font-family: 'DejaVu Sans', sans-serif, 'Noto Color Emoji' }
+body { margin: 0; font-family: 'DejaVu Sans', sans-serif }
+img.e { height: 1.15em; vertical-align: -0.25em }
 .page { width: 210mm; height: 297mm; padding: 10mm; page-break-after: always; overflow: hidden }
 .land { page: land; width: 297mm; height: 210mm }
 .grid { display: grid; grid-template-columns: repeat(3, 63mm); grid-auto-rows: 88mm; justify-content: center; align-content: start; gap: 0 }
 .halfs { display: grid; grid-template-columns: repeat(3, 63mm); grid-auto-rows: 44mm; justify-content: center; align-content: start }
-.card { border: .3mm dashed #999; position: relative; overflow: hidden; text-align: center; font-size: 10pt }
-.hd { color: #fff; font-weight: bold; font-size: 13pt; padding: 2mm; min-height: 7mm; text-shadow: 0 0 2px #0006 }
-.big { font-size: 44pt; margin: 4mm 0 2mm }
+.card { border: .3mm dashed #888; position: relative; overflow: hidden; text-align: center; font-size: 10pt }
+.hd { font-weight: bold; font-size: 13pt; padding: 1mm; min-height: 9mm; margin: 2mm 2mm 0; border: .4mm solid #000; border-radius: 2mm }
+.big { font-size: 72pt; margin: 2mm 0 0 }
 .tx { padding: 0 4mm; line-height: 1.4; font-size: 18pt }
 .stx { font-size: 16pt; line-height: 1.4 }
 .face { font-size: 11pt } .bigp { font-size: 24pt }
 .small { font-size: 8.5pt }
-.water { position: absolute; bottom: 2mm; left: 0; right: 0; font-size: 14pt; color: #3a7bc8; border-top: .3mm dotted #3a7bc8; padding-top: 1.5mm; margin: 0 5mm }
+.water { position: absolute; bottom: 2mm; left: 0; right: 0; font-size: 14pt; border-top: .3mm dotted #000; padding-top: 1.5mm; margin: 0 5mm }
 .half { display: flex; align-items: center; gap: 3mm; text-align: left; padding: 2mm; font-size: 11pt }
-.sic { font-size: 30pt }
+.sic { font-size: 40pt }
+.bar { width: 7mm; align-self: stretch; border: .4mm solid #000; border-radius: 2mm }
 .want { font-size: 11pt; margin-bottom: 2mm } .want span { font-size: 20pt }
 .pay { width: 92%; margin: 0 auto 2mm; border-collapse: collapse; font-size: 7pt }
-.pay td { border: .3mm solid #ccc; padding: .5mm } .pay b { font-size: 11pt }
-.animal { background: #fff6ea }
-.night { background: #1f2a4a; color: #fff } .night .hd { background: #000 }
-.bed .soil { height: 45mm; margin: 4mm; background: repeating-linear-gradient(0deg,#8b5a2b,#8b5a2b 3mm,#6b4423 3mm,#6b4423 6mm); border-radius: 3mm }
+.pay td { border: .3mm solid #000; padding: .5mm } .pay b { font-size: 11pt }
+.bed .soil { height: 45mm; margin: 4mm; border: .4mm solid #000; background: repeating-linear-gradient(0deg,#fff,#fff 5.6mm,#000 5.6mm,#000 6mm); border-radius: 3mm }
 .back { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18pt; font-weight: bold }
 h1 { margin: 0 0 3mm; font-size: 26pt } h2 { margin: 0 0 2mm; font-size: 22pt }
 .mcols { display: flex; height: 160mm; align-items: stretch }
-.mcol { flex: 1; border: .6mm solid #8ab; border-radius: 4mm; padding: 3mm; text-align: center; background: #f4f8fa }
-.mcol:last-child { background: #fbeaea; border-color: #c66 }
+.mcol { flex: 1; border: .6mm solid #000; border-radius: 4mm; padding: 3mm; text-align: center }
+.mcol:last-child { border-style: dashed; border-width: 1mm }
 .arrow { align-self: center; font-size: 18pt; padding: 0 1mm }
 .foot { font-size: 18pt; margin-top: 3mm }
 .board .row { display: flex; gap: 5mm; height: 95mm; margin-bottom: 5mm }
-.days { width: 30mm } .basket { flex: 1; border: .8mm solid #d8b36a; border-radius: 6mm; padding: 3mm; background: #fdf6e3 }
-.nightsum { width: 105mm; font-size: 15pt; border: .5mm solid #1f2a4a; border-radius: 3mm; padding: 3mm } .nightsum ol { padding-left: 5mm; margin: 0 } .nightsum li { margin-bottom: 1.5mm }
+.days { width: 30mm } .basket { flex: 1; border: .8mm solid #000; border-radius: 6mm; padding: 3mm }
+.nightsum { width: 105mm; font-size: 15pt; border: .5mm solid #000; border-radius: 3mm; padding: 3mm } .nightsum ol { padding-left: 5mm; margin: 0 } .nightsum li { margin-bottom: 1.5mm }
 .track { display: grid; grid-template-columns: repeat(21, 12.5mm); gap: 0 }
-.sq { height: 12.5mm; border: .3mm solid #999; display: flex; align-items: center; justify-content: center; font-size: 9pt }
-.sq.ten { background: #ffe9a8; font-weight: bold } .big2 { width: 16mm; height: 16mm; font-size: 14pt; margin-bottom: 1mm }
+.sq { height: 12.5mm; border: .3mm solid #000; display: flex; align-items: center; justify-content: center; font-size: 9pt }
+.sq.ten { border-width: .9mm; font-weight: bold } .big2 { width: 16mm; height: 16mm; font-size: 14pt; margin-bottom: 1mm }
 .tokens { display: grid; grid-template-columns: repeat(10, 18mm); grid-auto-rows: 18mm; justify-content: center; align-content: start }
-.tok { border: .3mm dashed #999; display: flex; align-items: center; justify-content: center; font-size: 22pt }
+.tok { border: .3mm dashed #888; display: flex; align-items: center; justify-content: center; font-size: 22pt }
 `;
 
 const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Candy Garden - print</title><style>${css}</style></head><body>
@@ -142,7 +162,7 @@ ${tokens}
 </body></html>`;
 
 fs.mkdirSync('print', { recursive: true });
-fs.writeFileSync('print/candy-garden.html', html);
+fs.writeFileSync('print/candy-garden.html', lineArt(html));
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
