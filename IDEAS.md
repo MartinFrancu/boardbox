@@ -1,5 +1,4 @@
 ## Open
-- Side branches from bigger card art / trigger cards for branches (2026-12-08)
 ## Done
 - Garden with growing spots, hand cards = time, water/plant/harvest actions (2026-12-08)
 - Night phase: calamities/events + overnight growth (2026-12-08)
