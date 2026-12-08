@@ -73,15 +73,15 @@ function rep(n, o) { return Array.from({ length: n }, () => o); }
 
 // ---------- CARDS ----------
 const cols = ['😀', '🙂', '😐', '😠'];
-const dayCard = d => `<div class="card"><div class="hd"></div>
+const dayCard = d => `<div class="card"><div class="hd">${d.t}</div>
   <div class="big">${d.i}</div><div class="tx">${d.x}</div><div class="water">💧</div></div>`;
 const stemCard = s => `<div class="card half"><div class="bar"></div>
-  <div class="sic">${s.i}</div><div class="stx">${s.x}</div></div>`;
-const villCard = v => `<div class="card ${v.a ? 'animal' : ''}"><div class="hd"></div>
+  <div class="sic">${s.i}</div><div class="stx"><b class="st">${s.t}</b><br>${s.x}</div></div>`;
+const villCard = v => `<div class="card ${v.a ? 'animal' : ''}"><div class="hd">${v.t}</div>
   <div class="big">${v.i}</div><div class="want"><span>${v.w}</span></div>
   <table class="pay"><tr>${cols.map(c => `<td class="face">${c}</td>`).join('')}</tr><tr>${v.v.map(n => `<td><b>${n}</b>😊</td>`).join('')}</tr></table>
   ${v.a ? `<div class="tx">😠👋 ➜ ${v.a}</div>` : ''}</div>`;
-const nightCard = n => `<div class="card night"><div class="hd">🌙</div><div class="big">${n.i}</div>
+const nightCard = n => `<div class="card night"><div class="hd">🌙 ${n.t}</div><div class="big">${n.i}</div>
   <div class="tx">${n.x}</div></div>`;
 const bedCard = n => `<div class="card bed"><div class="hd">${n}</div>
   <div class="soil"></div><div class="tx">⬇️ 🪵 🐈</div></div>`;
@@ -123,7 +123,7 @@ img.e { height: 1.15em; vertical-align: -0.25em }
 .hd { font-weight: bold; font-size: 13pt; padding: 1mm; min-height: 9mm; margin: 2mm 2mm 0; border: .4mm solid #000; border-radius: 2mm }
 .big { font-size: 72pt; margin: 2mm 0 0 }
 .tx { padding: 0 4mm; line-height: 1.4; font-size: 18pt }
-.stx { font-size: 16pt; line-height: 1.4 }
+.stx { font-size: 16pt; line-height: 1.4 } .st { font-size: 11pt }
 .face { font-size: 11pt } .bigp { font-size: 24pt }
 .small { font-size: 8.5pt }
 .water { position: absolute; bottom: 2mm; left: 0; right: 0; font-size: 14pt; border-top: .3mm dotted #000; padding-top: 1.5mm; margin: 0 5mm }
