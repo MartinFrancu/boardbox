@@ -13,6 +13,14 @@ Goal: make the village as happy as possible in **5 days**. Score = **smiles** �
 - **Garden board** - smile track, day track, basket, night summary.
 - **Tokens** - produce (🌷 🥒 🥕 🍬) and water 💧. Beans/LEGO work too.
 
+## Icons (cards have no text)
+- 🟫 empty bed · 🌱 stem · ⬆️ grows · 🌸 blooming plant / produce · 🧺 basket · 😊 smile
+- 🚫 = without / protects from · ❌ = remove · ➜ = then / goes to · ❓ = any produce
+- 💧 at card bottom = you may play this card as Water
+- Villager price row: 😀 Fresh · 🙂 Waiting · 😐 Grumpy · 😠 Leaving
+- 😠👋 ➜ ... = what a hungry animal does when it leaves
+- 0 🌾 · 20 🙂 · 35 😀 · 50 🏆 = end score levels
+
 ## Setup
 1. Beds in a row. Shuffle each deck.
 2. 2 villagers into the **Fresh** column.
