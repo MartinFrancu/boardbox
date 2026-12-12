@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Dog kart</title>
-<meta name="claude:search" content="A four-player, one-button racing game for a shared phone. Each player draws a piece of the racetrack in their own quarter of the screen, bridges join the pieces into one loop, and dog-driven karts race on it. Karts steer themselves; each player holds their corner to go fast and lets go before sharp corners or crashes. Cartoon party kart racer.">
+<meta name="claude:search" content="A four-player, one-button racing game for one to four players on a shared phone. Pick the number of players, then each player draws a piece of the racetrack in their own quarter of the screen, bridges join the pieces into one loop, and dog-driven karts race on it. Karts steer themselves; each player holds their corner to go fast and lets go before sharp corners or crashes. Cartoon party kart racer.">
 <link rel="preconnect" href="https://fonts.gstatic.com">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
 <style>
@@ -15,8 +15,8 @@ body{font:16px/1.3 'Lilita One',system-ui,sans-serif;color:#fff}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;text-shadow:0 3px 0 #0007;font-size:clamp(26px,7vw,48px);line-height:1.05;width:70%}
 #msg small{display:block;font-size:17px;margin-top:8px}
-#bar{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;gap:10px;align-items:center}
-#msg:not(:empty)+#bar{top:calc(50% + 90px)}
+#bar{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;width:max-content;gap:10px;align-items:center}
+#msg:not(:empty)+#bar{top:calc(50% + 60px);transform:translate(-50%,0)}
 button{font:inherit;font-size:20px;min-height:52px;padding:0 22px;border:0;border-radius:14px;background:#fff;color:#2d5d2a;box-shadow:0 4px 0 #9bb79a;touch-action:manipulation}
 button.go{background:#ffcf33;color:#3a2600;box-shadow:0 4px 0 #b88a00}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -35,16 +35,19 @@ const P=[{name:'Red',col:'#e8322f',dark:'#8e1512',face:'🐶',key:'KeyQ'},{name:
          {name:'Yellow',col:'#f5c518',dark:'#7a5d00',face:'🐩',key:'KeyM'},{name:'Purple',col:'#9b3fe0',dark:'#4a1677',face:'🦮',key:'KeyZ'}];
 let W,H,S,DPR;
 function size(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;S=Math.min(W,H);cv.width=W*DPR;cv.height=H*DPR;g.setTransform(DPR,0,0,DPR,0,0)}
-size();addEventListener('resize',()=>{size();if(state==='draw'){strokes=[null,null,null,null];preview()}});
+size();addEventListener('resize',()=>{size();if(state==='draw')toDraw()});
 
 const LAPS=3,DS=5;
-let state='draw',strokes=[null,null,null,null],drawing={},track=null,karts=[],count=0,raceT=0,holds=[new Set,new Set,new Set,new Set];
-const quad=(x,y)=>(y<H/2?(x<W/2?0:1):(x<W/2?3:2));
-const qRect=q=>[q==0||q==3?0:W/2,q<2?0:H/2,W/2,H/2];
-const btn=q=>{const r=Math.max(34,Math.min(60,S*.1)),m=r+12;return{x:q==0||q==3?m:W-m,y:q<2?m:H-m,r}};
+let N=4,state='menu',strokes=[null,null,null,null],drawing={},track=null,karts=[],count=0,raceT=0,holds=[new Set,new Set,new Set,new Set];
+// regions per player count: [x,y,w,h] in screen fractions + which screen corner holds the button (0 TL,1 TR,2 BR,3 BL)
+const LAYOUT={1:[[0,0,1,1,2]],2:[[0,0,1,.5,0],[0,.5,1,.5,2]],3:[[0,0,.5,.5,0],[.5,0,.5,.5,1],[.5,.5,.5,.5,2]],4:[[0,0,.5,.5,0],[.5,0,.5,.5,1],[.5,.5,.5,.5,2],[0,.5,.5,.5,3]]};
+const qRect=q=>{const l=LAYOUT[N][q];return[l[0]*W,l[1]*H,l[2]*W,l[3]*H]};
+const quad=(x,y)=>LAYOUT[N].findIndex((l,q)=>{const[a,b,w,h]=qRect(q);return x>=a&&x<a+w&&y>=b&&y<b+h});
+const btn=q=>{const c=LAYOUT[N][q][4],r=Math.max(34,Math.min(60,S*.1)),m=r+12;return{x:c==0||c==3?m:W-m,y:c<2?m:H-m,r,flip:c<2}};
 
 function setMsg(h){msg.innerHTML=h}
 function buttons(list){bar.innerHTML='';list.forEach(([t,f,go])=>{const b=document.createElement('button');b.textContent=t;if(go)b.className='go';b.onclick=e=>{e.stopPropagation();f()};b.addEventListener('pointerdown',e=>e.stopPropagation());bar.appendChild(b)})}
+function toMenu(){state='menu';track=null;karts=[];setMsg('How many dogs?');buttons([1,2,3,4].map(n=>[n+(n>1?' players':' player'),()=>{N=n;toDraw()},1]))}
 function toDraw(){state='draw';strokes=[null,null,null,null];track=null;karts=[];preview()}
 
 // ---------- track ----------
@@ -59,7 +62,7 @@ const plen=p=>{let l=0;for(let i=1;i<p.length;i++)l+=dist(p[i],p[i-1]);return l}
 
 // chain the drawn pieces in clockwise order, flipping each so the bridges are shortest
 function chain(){
-  const segs=strokes.filter(Boolean);if(segs.length<2)return null;
+  const segs=strokes.filter(Boolean);if(!segs.length)return null;
   let best=null,bl=1e9;
   for(let m=0;m<1<<segs.length;m++){const o=segs.map((s,i)=>m>>i&1?[...s].reverse():s);let l=0;for(let i=0;i<o.length;i++)l+=dist(o[i][o[i].length-1],o[(i+1)%o.length][0]);if(l<bl){bl=l;best=o}}
   const bridges=best.map((o,i)=>[o[o.length-1],best[(i+1)%best.length][0]]).filter(([a,b])=>dist(a,b)>12);
@@ -75,16 +78,16 @@ function buildTrack(){
 }
 function at(s){const n=track.n;s=((s%track.L)+track.L)%track.L;const f=s/track.ds,i=Math.floor(f)%n,j=(i+1)%n,u=f-Math.floor(f);const a=track.p[i],b=track.p[j];return{x:a[0]+(b[0]-a[0])*u,y:a[1]+(b[1]-a[1])*u,h:track.h[i],safe:track.safe[i]}}
 function preview(){
-  const drawn=strokes.filter(Boolean).length;
-  track=drawn>=2?buildTrack():null;
-  setMsg(drawn==0?'Each dog draws<small>a piece of track in their own corner</small>':drawn<4?`${drawn}/4 drawn<small>${drawn<2?'need at least 2 pieces':'draw again to redo yours'}</small>`:'');
-  buttons(track?[['Race!',startRace,1],['Clear',toDraw]]:drawn?[['Clear',toDraw]]:[]);
+  const drawn=strokes.filter(Boolean).length,need=Math.min(2,N);
+  track=drawn>=need?buildTrack():null;
+  setMsg(drawn==0?(N==1?'Draw a racetrack<small>one line, it closes into a loop</small>':'Each dog draws<small>a piece of track in their own area</small>'):drawn<N?`${drawn}/${N} drawn<small>${drawn<need?'need at least 2 pieces':'draw again to redo yours'}</small>`:'');
+  buttons(track?[['Race!',startRace,1],['Clear',toDraw]]:drawn?[['Clear',toDraw]]:[['Players',toMenu]]);
 }
 
 // ---------- race ----------
 const VBASE=()=>S*.22,VMAX=()=>S*1.25,ACC=()=>S*.9,BRK=()=>S*1.7;
 function startRace(){
-  karts=P.map((p,i)=>({p,i,s:-i*3,v:0,off:(-.33+i*.22),lap:0,crash:0,cx:0,cy:0,ch:0,spin:0,ratio:0}));
+  karts=P.slice(0,N).map((p,i)=>({p,i,s:-i*3,v:0,off:(i-(N-1)/2)*.22,lap:0,crash:0,cx:0,cy:0,ch:0,spin:0,ratio:0}));
   state='count';count=3.2;raceT=0;setMsg('');buttons([]);
 }
 const held=i=>holds[i].size>0;
@@ -106,19 +109,22 @@ const prog=k=>k.lap*track.L+k.s;
 function finish(w){
   state='finish';
   const order=[...karts].sort((a,b)=>prog(b)-prog(a));
-  setMsg(`<span style="color:${w.p.col}">${w.p.face} ${w.p.name} wins!</span><small>${order.map((k,i)=>`${i+1}. ${k.p.name}`).join(' · ')} · ${raceT.toFixed(1)}s</small>`);
-  buttons([['Race again',startRace,1],['New track',toDraw]]);
+  setMsg(N==1?`Finished! 🏁<small>${raceT.toFixed(1)}s</small>`:`<span style="color:${w.p.col}">${w.p.face} ${w.p.name} wins!</span><small>${order.map((k,i)=>`${i+1}. ${k.p.name}`).join(' · ')} · ${raceT.toFixed(1)}s</small>`);
+  buttons([['Race again',startRace,1],['New track',toDraw],['Players',toMenu]]);
 }
 
 // ---------- render ----------
 function render(){
-  for(let q=0;q<4;q++){const [x,y,w,h]=qRect(q);g.fillStyle='#3f9b3a';g.fillRect(x,y,w,h);g.fillStyle='#46a640';for(let yy=y;yy<y+h;yy+=48)g.fillRect(x,yy,w,24);g.fillStyle=P[q].col+'22';g.fillRect(x,y,w,h)}
-  g.strokeStyle='#ffffff55';g.lineWidth=2;g.setLineDash([6,8]);g.beginPath();g.moveTo(W/2,0);g.lineTo(W/2,H);g.moveTo(0,H/2);g.lineTo(W,H/2);g.stroke();g.setLineDash([]);
+  g.fillStyle='#3f9b3a';g.fillRect(0,0,W,H);g.fillStyle='#46a640';for(let y=0;y<H;y+=48)g.fillRect(0,y,W,24);
+  if(state==='menu')return;
+  g.strokeStyle='#ffffff55';g.lineWidth=2;g.setLineDash([6,8]);
+  for(let q=0;q<N;q++){const [x,y,w,h]=qRect(q);if(N>1){g.fillStyle=P[q].col+'22';g.fillRect(x,y,w,h);g.strokeRect(x,y,w,h)}}
+  g.setLineDash([]);
   g.lineCap=g.lineJoin='round';
   if(track)drawTrack();
   if(state==='draw')strokes.forEach((s,q)=>{if(!s||s.length<2)return;g.strokeStyle=P[q].col;g.lineWidth=6;path(s,false);g.stroke()});
   karts.forEach(drawKart);
-  for(let q=0;q<4;q++)drawButton(q);
+  for(let q=0;q<N;q++)drawButton(q);
 }
 function drawTrack(){
   const T=track;
@@ -157,7 +163,7 @@ function drawButton(q){
   g.beginPath();g.arc(b.x,b.y,b.r,0,7);g.fillStyle=on?p.col:p.col+'bb';g.fill();
   g.lineWidth=5;g.strokeStyle=p.dark;g.stroke();
   if(k&&state!=='draw'){const r=k.ratio;g.beginPath();g.arc(b.x,b.y,b.r+7,-Math.PI/2,-Math.PI/2+r*Math.PI*2);g.lineWidth=7;g.strokeStyle=r>.85?'#ff3b2f':r>.6?'#ffcf33':'#7be36b';g.stroke()}
-  g.save();g.translate(b.x,b.y);if(q<2)g.rotate(Math.PI);  // top players sit across the table
+  g.save();g.translate(b.x,b.y);if(b.flip)g.rotate(Math.PI);  // top players sit across the table
   g.textAlign='center';g.textBaseline='middle';g.font=`${b.r*.9}px system-ui,'Apple Color Emoji','Noto Color Emoji'`;g.fillText(p.face,0,-b.r*.08);
   g.font=`${Math.max(13,b.r*.32)}px 'Lilita One',sans-serif`;g.fillStyle='#fff';
   const lab=k&&state!=='draw'?`Lap ${Math.min(k.lap+1,LAPS)}/${LAPS}`:strokes[q]?'✓ drawn':'draw here';
@@ -166,7 +172,7 @@ function drawButton(q){
 
 // ---------- input ----------
 cv.addEventListener('pointerdown',e=>{
-  e.preventDefault();const q=quad(e.clientX,e.clientY);
+  e.preventDefault();const q=quad(e.clientX,e.clientY);if(q<0||state==='menu')return;
   if(state==='draw'){drawing[e.pointerId]=q;strokes[q]=[[e.clientX,e.clientY]];setMsg('');buttons([])}
   else holds[q].add(e.pointerId);
 });
@@ -179,13 +185,13 @@ const up=e=>{
   if(state==='draw'&&q!=null){if(plen(strokes[q])<40)strokes[q]=null;if(!Object.keys(drawing).length)preview()}
 };
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-addEventListener('keydown',e=>{const i=P.findIndex(p=>p.key===e.code);if(i>=0)holds[i].add('k')});
+addEventListener('keydown',e=>{const i=P.findIndex(p=>p.key===e.code);if(i>=0&&i<N)holds[i].add('k')});
 addEventListener('keyup',e=>{const i=P.findIndex(p=>p.key===e.code);if(i>=0)holds[i].delete('k')});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 
 let last=performance.now();
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(track&&karts.length)update(dt);render();requestAnimationFrame(loop)}
-toDraw();requestAnimationFrame(loop);
+toMenu();requestAnimationFrame(loop);
 }
 </script>
 </body>
