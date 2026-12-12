@@ -2,12 +2,17 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Továrna na hračky – Kapitola 1</title>
 <meta name="claude:search" content="Hororová hra pro jednoho hráče v temné továrně na hračky, ve stylu útěkových survival hororů. Drapákem sbíráš pojistky a kostky i přes sklo, schováváš se ve skříňkách a utíkáš před obřím plyšovým medvědem. Checkpointy ukládají postup.">
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif;color:#eee}
-canvas{display:block;cursor:crosshair}
+canvas{display:block;touch-action:none}
+body{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#pad{position:fixed;right:14px;bottom:18px;display:grid;grid-template-columns:auto auto;gap:12px;align-items:end;justify-items:center}
+#pad button{width:72px;height:72px;border-radius:50%;border:3px solid rgba(255,255,255,.35);background:rgba(40,40,50,.55);color:#fff;font:bold 13px system-ui;touch-action:none;padding:0}
+#pad #bG{width:96px;height:96px;background:rgba(200,40,40,.6);font-size:15px;grid-column:2;grid-row:1/3}
+#pad button:active{background:rgba(255,255,255,.35)}
 #ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(0,0,0,.88);text-align:center;padding:20px}
 #ov h1{color:#e33;margin:0 0 6px;font-size:40px}
 #ov h2{margin:0 0 14px;color:#ccc;font-weight:normal}
@@ -23,12 +28,13 @@ kbd{background:#333;border-radius:4px;padding:1px 6px}
   <h2>Kapitola 1: Probuzení</h2>
   <p>Opuštěná továrna. Najdi <b>3 pojistky</b>, zapoj je do <b>generátoru</b> a uteč <b>východem</b>.</p>
   <p>Pozor – obří plyšák <b>Bručoun</b> se probudí a bude tě honit.</p>
-  <p><kbd>WASD</kbd> pohyb · <kbd>Shift</kbd> sprint<br>
-     <kbd>Levé tlačítko</kbd> vystřelit drapák (bere věci i přes sklo)<br>
-     <kbd>Pravé tlačítko</kbd> / <kbd>Q</kbd> hodit kostku (odláká Bručouna)<br>
-     <kbd>E</kbd> schovat se do skříňky · zelené kruhy = checkpointy</p>
+  <p><b>Levá půlka displeje</b> = joystick (táhni prstem). Vytáhni až na kraj = sprint.<br>
+     <b>DRAPÁK</b> – vystřelí směrem, kam jdeš (sám míří na věci). Nebo ťukni kamkoli vpravo na hru.<br>
+     <b>HODIT</b> – hodí kostku, zvuk odláká Bručouna.<br>
+     <b>SKRÝT</b> – u skříňky se schováš / vylezeš. Zelené kruhy = checkpointy.</p>
   <button id="start">HRÁT</button>
 </div>
+<div id="pad" style="display:none"><button id="bT">HODIT</button><button id="bG">DRAPÁK</button><button id="bH">SKRÝT</button></div>
 <script>
 // Legenda: # zeď, . podlaha, g sklo, P start, C checkpoint, F pojistka, T kostka,
 // B tlačítko (otevře dveře d), G generátor, X brána (otevře generátor), E východ, M Bručoun, H skříňka
@@ -54,11 +60,23 @@ const MAP = [
 const MH = MAP.length, MW = MAP[0].length;
 const cv = document.getElementById('c'), cx = cv.getContext('2d');
 let T = 48;
-function resize(){ cv.width = innerWidth; cv.height = innerHeight; T = Math.max(30, Math.min(60, innerWidth/20)); }
+function resize(){ cv.width = innerWidth; cv.height = innerHeight; T = Math.max(26, Math.min(60, Math.min(innerWidth,innerHeight)/11)); }
 addEventListener('resize', resize); resize();
 
 let grid, S, running = false;
 const keys = {}, mouse = {x:0, y:0};
+let face = {x:1, y:0}, useMouse = false, joy = null;
+function aimTarget(){
+  if(useMouse) return screenToWorld(mouse.x,mouse.y);
+  // automatické míření: nejbližší věc ve směru pohybu
+  const p=S.p, c=[...S.fuses.filter(f=>!f.got), ...S.toys.filter(t=>t.state==='map')];
+  if(!S.doorOpen) for(let y=0;y<MH;y++) for(let x=0;x<MW;x++) if(grid[y][x]==='B') c.push({x:x+.5,y:y+.5});
+  let best=null, bd=1e9;
+  for(const o of c){ const d=dist(o,p); if(d>6.8||d<.3) continue;
+    if(((o.x-p.x)*face.x+(o.y-p.y)*face.y)/d < .75 || !los(p,o)) continue;
+    if(d<bd){ bd=d; best=o; } }
+  return best || {x:p.x+face.x*7, y:p.y+face.y*7};
+}
 
 function init(){
   grid = MAP.map(r => r.split(''));
@@ -145,15 +163,15 @@ function caught(text){
 function say(t,s){ S.msg=t; S.msgT=s||3; }
 
 // ---------- akce ----------
-function shootGrab(){
+function shootGrab(w){
   if(S.grab||S.p.hidden||S.dead>0) return;
-  const w = screenToWorld(mouse.x,mouse.y), dx=w.x-S.p.x, dy=w.y-S.p.y, l=Math.hypot(dx,dy)||1;
+  w = w || aimTarget(); const dx=w.x-S.p.x, dy=w.y-S.p.y, l=Math.hypot(dx,dy)||1;
   S.grab = {dx:dx/l, dy:dy/l, len:0, max:7, out:true, item:null};
   sound(500,.08,.15,'square');
 }
 function throwToy(){
   if(!S.held||S.flying||S.p.hidden||S.dead>0) return;
-  const w = screenToWorld(mouse.x,mouse.y), dx=w.x-S.p.x, dy=w.y-S.p.y, l=Math.hypot(dx,dy)||1;
+  const w = aimTarget(), dx=w.x-S.p.x, dy=w.y-S.p.y, l=Math.hypot(dx,dy)||1;
   const t=S.held; S.held=null; t.state='flying'; t.x=S.p.x; t.y=S.p.y;
   S.flying={t, dx:dx/l, dy:dy/l, left:Math.min(7,l)};
 }
@@ -181,10 +199,12 @@ function update(dt){
   // hráč
   if(!p.hidden){
     let mx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0), my=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
+    let jl=0;
+    if(joy){ const jx=(joy.x-joy.ox)/55, jy=(joy.y-joy.oy)/55; jl=Math.hypot(jx,jy); if(jl>.2){ mx=jx; my=jy; } }
     const ml=Math.hypot(mx,my); let sp=3.2;
     if(ml>0){
-      mx/=ml; my/=ml;
-      if((keys.ShiftLeft||keys.ShiftRight) && !p.tired){ sp=5; p.st-=dt*.35; if(p.st<=0){p.st=0;p.tired=true;} }
+      mx/=ml; my/=ml; face={x:mx,y:my};
+      if((keys.ShiftLeft||keys.ShiftRight||jl>.85) && !p.tired){ sp=5; p.st-=dt*.35; if(p.st<=0){p.st=0;p.tired=true;} }
       else p.st=Math.min(1,p.st+dt*.2);
       move(p,mx*sp*dt,my*sp*dt,.3);
     } else p.st=Math.min(1,p.st+dt*.3);
@@ -192,7 +212,7 @@ function update(dt){
   } else p.st=Math.min(1,p.st+dt*.3);
 
   // sbírání po zemi
-  for(const f of S.fuses) if(!f.got && dist(f,p)<.6) pickFuse(f);
+  for(const f of S.fuses) if(!f.got && dist(f,p)<.6 && !(S.grab&&S.grab.item===f)) pickFuse(f);
   for(const t of S.toys) if(t.state==='map' && !S.held && dist(t,p)<.6){ t.state='held'; S.held=t; say('Máš kostku – hoď ji (pravé tl. / Q) a odlákej Bručouna.',3); }
   for(const c of S.checkpoints) if(dist(c,p)<.7 && (S.cp.x!==c.x||S.cp.y!==c.y)){ S.cp={x:c.x,y:c.y}; saveCP(); say('✔ Checkpoint uložen',2); sound(660,.25,.2,'sine'); }
 
@@ -276,7 +296,7 @@ function win(){
   ov.innerHTML=`<h1 style="color:#5d5">UTEKL JSI!</h1><h2>Kapitola 1 dokončena</h2>
   <p>Čas: ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')} · Chycen: ${S.deaths}×</p>
   <p>Bručoun zůstal v továrně… zatím.</p><button onclick="start()">HRÁT ZNOVU</button>`;
-  ov.style.display='flex';
+  ov.style.display='flex'; document.getElementById('pad').style.display='none';
 }
 
 // ---------- kreslení ----------
@@ -328,7 +348,7 @@ function draw(){
     const a=Math.atan2(g.dy,g.dx); cx.strokeStyle='#e33'; cx.lineWidth=4;
     for(const o of [-.6,0,.6]){ cx.beginPath(); cx.moveTo(gx,gy); cx.lineTo(gx+Math.cos(a+o)*T*.25,gy+Math.sin(a+o)*T*.25); cx.stroke(); } cx.lineWidth=1; }
   if(!p.hidden){
-    const w=screenToWorld(mouse.x,mouse.y), a=Math.atan2(w.y-p.y,w.x-p.x);
+    const a=useMouse?(w=>Math.atan2(w.y-p.y,w.x-p.x))(screenToWorld(mouse.x,mouse.y)):Math.atan2(face.y,face.x);
     cx.fillStyle='#e33'; cx.beginPath(); cx.arc(px-Math.cos(a)*T*.18,py-Math.sin(a)*T*.18,T*.17,0,7); cx.fill(); // batoh
     cx.fillStyle='#4a7bd0'; cx.beginPath(); cx.arc(px,py,T*.27,0,7); cx.fill();
     cx.fillStyle='#f2c9a0'; cx.beginPath(); cx.arc(px+Math.cos(a)*T*.1,py+Math.sin(a)*T*.1,T*.13,0,7); cx.fill();
@@ -354,6 +374,11 @@ function draw(){
   if(m.mode==='chase' && m.awake){ const v=cx.createRadialGradient(cv.width/2,cv.height/2,cv.height*.3,cv.width/2,cv.height/2,cv.height*.8);
     v.addColorStop(0,'rgba(255,0,0,0)'); v.addColorStop(1,`rgba(255,0,0,${.25+.1*Math.sin(S.time*10)})`); cx.fillStyle=v; cx.fillRect(0,0,cv.width,cv.height); }
 
+  // joystick
+  if(joy){ const dx=joy.x-joy.ox, dy=joy.y-joy.oy, l=Math.hypot(dx,dy), k=l>55?55/l:1;
+    cx.strokeStyle='rgba(255,255,255,.35)'; cx.lineWidth=3; cx.beginPath(); cx.arc(joy.ox,joy.oy,55,0,7); cx.stroke(); cx.lineWidth=1;
+    cx.fillStyle=l/55>.85?'rgba(90,200,255,.6)':'rgba(255,255,255,.4)'; cx.beginPath(); cx.arc(joy.ox+dx*k,joy.oy+dy*k,24,0,7); cx.fill(); }
+  else if(!useMouse){ cx.fillStyle='rgba(255,255,255,.25)'; cx.font='14px sans-serif'; cx.textAlign='left'; cx.fillText('◀ táhni tady pro pohyb',20,cv.height-30); }
   // HUD
   cx.fillStyle='rgba(0,0,0,.6)'; cx.fillRect(10,10,250,92);
   cx.fillStyle='#fd3'; cx.font='16px sans-serif'; cx.textAlign='left';
@@ -361,7 +386,7 @@ function draw(){
   cx.fillStyle='#ccc'; cx.fillText('Kostka: '+(S.held?'ano (pravé tl./Q)':'ne'),20,54);
   cx.fillText('Chycen: '+S.deaths+'×',20,76);
   cx.fillStyle='#333'; cx.fillRect(20,84,220,8); cx.fillStyle=p.tired?'#a33':'#5cf'; cx.fillRect(20,84,220*p.st,8);
-  if(S.msgT>0){ cx.globalAlpha=Math.min(1,S.msgT); cx.fillStyle='#fff'; cx.font='bold 22px sans-serif'; cx.textAlign='center'; cx.fillText(S.msg,cv.width/2,cv.height-50); cx.globalAlpha=1; }
+  if(S.msgT>0){ cx.globalAlpha=Math.min(1,S.msgT); cx.fillStyle='#fff'; cx.font='bold 22px sans-serif'; cx.textAlign='center'; cx.font=`bold ${Math.min(22,cv.width/24)}px sans-serif`; cx.fillText(S.msg,cv.width/2,130); cx.globalAlpha=1; }
   if(S.dead>0){ cx.fillStyle=`rgba(120,0,0,${Math.min(.9,(2-S.dead)*1.5)})`; cx.fillRect(0,0,cv.width,cv.height);
     cx.fillStyle='#fff'; cx.font='bold 46px sans-serif'; cx.textAlign='center'; cx.fillText(S.deathText,cv.width/2,cv.height/2);
     cx.font='20px sans-serif'; cx.fillText('Návrat na checkpoint…',cv.width/2,cv.height/2+40); }
@@ -379,11 +404,22 @@ function sound(f,dur,vol,type){
 // ---------- vstup + smyčka ----------
 addEventListener('keydown',e=>{ keys[e.code]=true; if(!running) return; if(e.code==='KeyE') interact(); if(e.code==='KeyQ') throwToy(); if(e.code==='Space') e.preventDefault(); });
 addEventListener('keyup',e=>keys[e.code]=false);
-cv.addEventListener('mousemove',e=>{ mouse.x=e.clientX; mouse.y=e.clientY; });
-cv.addEventListener('mousedown',e=>{ if(!running) return; if(e.button===0) shootGrab(); if(e.button===2) throwToy(); });
+cv.addEventListener('mousemove',e=>{ mouse.x=e.clientX; mouse.y=e.clientY; useMouse=true; });
+cv.addEventListener('touchstart',e=>{ e.preventDefault(); useMouse=false; if(!running) return;
+  for(const t of e.changedTouches){
+    if(t.clientX<innerWidth*.5 && !joy) joy={id:t.identifier,ox:t.clientX,oy:t.clientY,x:t.clientX,y:t.clientY};
+    else shootGrab(screenToWorld(t.clientX,t.clientY));
+  } },{passive:false});
+cv.addEventListener('touchmove',e=>{ e.preventDefault(); for(const t of e.changedTouches) if(joy&&t.identifier===joy.id){ joy.x=t.clientX; joy.y=t.clientY; } },{passive:false});
+const endT=e=>{ for(const t of e.changedTouches) if(joy&&t.identifier===joy.id) joy=null; };
+cv.addEventListener('touchend',endT); cv.addEventListener('touchcancel',endT);
+const btn=(id,f)=>document.getElementById(id).addEventListener('touchstart',e=>{ e.preventDefault(); useMouse=false; if(running) f(); },{passive:false});
+btn('bG',()=>shootGrab()); btn('bT',throwToy); btn('bH',interact);
+document.getElementById('bG').onclick=()=>running&&shootGrab(); document.getElementById('bT').onclick=()=>running&&throwToy(); document.getElementById('bH').onclick=()=>running&&interact();
+cv.addEventListener('mousedown',e=>{ if(!running) return; if(e.button===0) shootGrab(screenToWorld(e.clientX,e.clientY)); if(e.button===2) throwToy(); });
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 const ov=document.getElementById('ov');
-function start(){ try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} init(); ov.style.display='none'; running=true; }
+function start(){ try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} init(); ov.style.display='none'; document.getElementById('pad').style.display='grid'; running=true; }
 document.getElementById('start').onclick=start;
 let last=performance.now();
 function loop(now){ const dt=Math.min(.05,(now-last)/1000); last=now; if(running) update(dt); if(S) draw(); requestAnimationFrame(loop); }
