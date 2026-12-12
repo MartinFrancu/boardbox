@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Továrna na hračky – Kapitola 1</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif;color:#eee}
+canvas{display:block;cursor:crosshair}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(0,0,0,.88);text-align:center;padding:20px}
+#ov h1{color:#e33;margin:0 0 6px;font-size:40px}
+#ov h2{margin:0 0 14px;color:#ccc;font-weight:normal}
+#ov p{max-width:560px;line-height:1.55;margin:6px 0}
+#ov button{margin-top:18px;font-size:22px;padding:10px 28px;background:#e33;color:#fff;border:0;border-radius:6px;cursor:pointer}
+kbd{background:#333;border-radius:4px;padding:1px 6px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ov">
+  <h1>TOVÁRNA NA HRAČKY</h1>
+  <h2>Kapitola 1: Probuzení</h2>
+  <p>Opuštěná továrna. Najdi <b>3 pojistky</b>, zapoj je do <b>generátoru</b> a uteč <b>východem</b>.</p>
+  <p>Pozor – obří plyšák <b>Bručoun</b> se probudí a bude tě honit.</p>
+  <p><kbd>WASD</kbd> pohyb · <kbd>Shift</kbd> sprint<br>
+     <kbd>Levé tlačítko</kbd> vystřelit drapák (bere věci i přes sklo)<br>
+     <kbd>Pravé tlačítko</kbd> / <kbd>Q</kbd> hodit kostku (odláká Bručouna)<br>
+     <kbd>E</kbd> schovat se do skříňky · zelené kruhy = checkpointy</p>
+  <button id="start">HRÁT</button>
+</div>
+<script>
+// Legenda: # zeď, . podlaha, g sklo, P start, C checkpoint, F pojistka, T kostka,
+// B tlačítko (otevře dveře d), G generátor, X brána (otevře generátor), E východ, M Bručoun, H skříňka
+const MAP = [
+"############################################",
+"#P......#...............#..........#......F#",
+"#.......#...T...........#....T.....#.......#",
+"#...C...#.......H.......#..........#ggggggg#",
+"#.......#...............#..................#",
+"#.......................#..........#.......#",
+"####.####.......M.......####.#######...C...#",
+"#.......#...............#..................#",
+"#...F...#.......T.......#.........T........#",
+"#.......#######.#########.......############",
+"#..H....#....................gggg.........H#",
+"#.......#.....C..............gBTg..........#",
+"#.......#.....................gggg.........#",
+"#######d#..........T...............#######X#",
+"#.......#############.##############.......#",
+"#...G...#..........................#.......#",
+"#.......#.....H..............F.....#....E..#",
+"############################################"];
+const MH = MAP.length, MW = MAP[0].length;
+const cv = document.getElementById('c'), cx = cv.getContext('2d');
+let T = 48;
+function resize(){ cv.width = innerWidth; cv.height = innerHeight; T = Math.max(30, Math.min(60, innerWidth/20)); }
+addEventListener('resize', resize); resize();
+
+let grid, S, running = false;
+const keys = {}, mouse = {x:0, y:0};
+
+function init(){
+  grid = MAP.map(r => r.split(''));
+  S = {fuses:[], toys:[], checkpoints:[], placed:0, carry:0, held:null, doorOpen:false, gateOpen:false,
+       p:{x:0,y:0,st:1,tired:false,hidden:null},
+       m:{x:0,y:0,sx:0,sy:0,awake:false,mode:'idle',path:null,repath:0,target:null,last:null,grace:0,anger:false},
+       grab:null, flying:null, noise:null, msg:'', msgT:0, cp:null, deaths:0, time:0, won:false, dead:0, beat:0};
+  for(let y=0;y<MH;y++) for(let x=0;x<MW;x++){
+    const c = grid[y][x];
+    if(c==='P'){ S.p.x=x+.5; S.p.y=y+.5; grid[y][x]='.'; }
+    else if(c==='F'){ S.fuses.push({x:x+.5,y:y+.5,got:false}); grid[y][x]='.'; }
+    else if(c==='T'){ S.toys.push({x:x+.5,y:y+.5,state:'map',col:['#e44','#4be','#fc3','#5d5'][S.toys.length%4]}); grid[y][x]='.'; }
+    else if(c==='M'){ S.m.x=S.m.sx=x+.5; S.m.y=S.m.sy=y+.5; grid[y][x]='.'; }
+    else if(c==='C'){ S.checkpoints.push({x:x+.5,y:y+.5}); grid[y][x]='.'; }
+  }
+  S.cp = {x:S.p.x, y:S.p.y};
+  saveCP();
+  say('Najdi 3 pojistky a zapoj je do generátoru.', 5);
+}
+
+// ---------- mapa ----------
+function tile(x,y){ return (x<0||y<0||x>=MW||y>=MH) ? '#' : grid[y][x]; }
+function solid(x,y){
+  const c = tile(x,y);
+  if(c==='#'||c==='g'||c==='B'||c==='H'||c==='G') return true;
+  if(c==='d') return !S.doorOpen;
+  if(c==='X') return !S.gateOpen;
+  return false;
+}
+function blocksSight(x,y){ // sklo nezakrývá výhled ani drapák
+  const c = tile(x,y);
+  return c==='#'||c==='H'||c==='G'||(c==='d'&&!S.doorOpen)||(c==='X'&&!S.gateOpen);
+}
+function hit(x,y,r){
+  return solid(Math.floor(x-r),Math.floor(y-r))||solid(Math.floor(x+r),Math.floor(y-r))||
+         solid(Math.floor(x-r),Math.floor(y+r))||solid(Math.floor(x+r),Math.floor(y+r));
+}
+function move(e,dx,dy,r){ e.x+=dx; if(hit(e.x,e.y,r)) e.x-=dx; e.y+=dy; if(hit(e.x,e.y,r)) e.y-=dy; }
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+function los(a,b){
+  const d = dist(a,b), n = Math.ceil(d*4);
+  for(let i=1;i<n;i++){ const x=a.x+(b.x-a.x)*i/n, y=a.y+(b.y-a.y)*i/n; if(blocksSight(Math.floor(x),Math.floor(y))) return false; }
+  return true;
+}
+function bfs(sx,sy,tx,ty){
+  sx=Math.floor(sx); sy=Math.floor(sy); tx=Math.floor(tx); ty=Math.floor(ty);
+  if(sx===tx&&sy===ty) return [];
+  const prev = new Int32Array(MW*MH).fill(-1), q=[sy*MW+sx]; prev[sy*MW+sx]=sy*MW+sx;
+  while(q.length){
+    const i=q.shift(), x=i%MW, y=(i/MW)|0;
+    if(x===tx&&y===ty){ const path=[]; let k=i; while(k!==sy*MW+sx){ path.unshift({x:k%MW,y:(k/MW)|0}); k=prev[k]; } return path; }
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=x+dx, ny=y+dy, j=ny*MW+nx;
+      if(!solid(nx,ny) && prev[j]<0){ prev[j]=i; q.push(j); }
+    }
+  }
+  return null;
+}
+
+// ---------- checkpointy ----------
+function saveCP(){
+  S.save = JSON.stringify({fuses:S.fuses.map(f=>f.got), toys:S.toys.map(t=>[t.x,t.y,t.state==='flying'?'map':t.state]),
+    placed:S.placed, carry:S.carry, doorOpen:S.doorOpen, gateOpen:S.gateOpen, awake:S.m.awake, anger:S.m.anger, cp:S.cp});
+}
+function loadCP(){
+  const d = JSON.parse(S.save);
+  S.fuses.forEach((f,i)=>f.got=d.fuses[i]);
+  S.toys.forEach((t,i)=>{ t.x=d.toys[i][0]; t.y=d.toys[i][1]; t.state=d.toys[i][2]; });
+  S.held = S.toys.find(t=>t.state==='held')||null;
+  Object.assign(S, {placed:d.placed, carry:d.carry, doorOpen:d.doorOpen, gateOpen:d.gateOpen, cp:d.cp, grab:null, flying:null, noise:null});
+  const p=S.p, m=S.m;
+  p.x=d.cp.x; p.y=d.cp.y; p.hidden=null; p.st=1; p.tired=false;
+  m.awake=d.awake; m.anger=d.anger;
+  // Bručoun se objeví co nejdál od hráče
+  const spots=[{x:m.sx,y:m.sy},{x:12.5,y:1.5},{x:30.5,y:1.5},{x:40.5,y:8.5},{x:15.5,y:15.5},{x:3.5,y:11.5},{x:40.5,y:11.5}];
+  spots.sort((a,b)=>dist(b,p)-dist(a,p));
+  m.x=spots[0].x; m.y=spots[0].y; m.mode=m.awake?'wander':'idle'; m.path=null; m.target=null; m.grace=2.5;
+}
+function caught(text){
+  if(S.dead>0) return;
+  S.dead=2; S.deaths++; S.deathText=text||'BRUČOUN TĚ CHYTIL';
+  sound(70,.6,.5,'sawtooth');
+}
+function say(t,s){ S.msg=t; S.msgT=s||3; }
+
+// ---------- akce ----------
+function shootGrab(){
+  if(S.grab||S.p.hidden||S.dead>0) return;
+  const w = screenToWorld(mouse.x,mouse.y), dx=w.x-S.p.x, dy=w.y-S.p.y, l=Math.hypot(dx,dy)||1;
+  S.grab = {dx:dx/l, dy:dy/l, len:0, max:7, out:true, item:null};
+  sound(500,.08,.15,'square');
+}
+function throwToy(){
+  if(!S.held||S.flying||S.p.hidden||S.dead>0) return;
+  const w = screenToWorld(mouse.x,mouse.y), dx=w.x-S.p.x, dy=w.y-S.p.y, l=Math.hypot(dx,dy)||1;
+  const t=S.held; S.held=null; t.state='flying'; t.x=S.p.x; t.y=S.p.y;
+  S.flying={t, dx:dx/l, dy:dy/l, left:Math.min(7,l)};
+}
+function interact(){
+  const p=S.p;
+  if(p.hidden){ p.hidden=null; say('Vylezl jsi ze skříňky.',1.5); return; }
+  for(let y=0;y<MH;y++) for(let x=0;x<MW;x++) if(grid[y][x]==='H' && Math.hypot(x+.5-p.x,y+.5-p.y)<1.3){
+    const m=S.m;
+    if(m.awake && m.mode==='chase' && dist(m,p)<4){ caught('VIDĚL TĚ SE SCHOVAT'); return; }
+    p.hidden={x:x+.5,y:y+.5}; say('Schováváš se… (E = vylézt)',2); return;
+  }
+}
+function pickFuse(f){
+  f.got=true; S.carry++; sound(900,.15,.2,'triangle');
+  if(!S.m.awake){ S.m.awake=true; S.m.mode='wander'; S.m.grace=1.5; say('Něco se ve tmě pohnulo… BRUČOUN SE PROBUDIL!',4); sound(55,1.2,.5,'sawtooth'); }
+  else say('Pojistka! Odnes ji do generátoru.',2.5);
+}
+
+// ---------- update ----------
+function update(dt){
+  S.time+=dt; if(S.msgT>0) S.msgT-=dt;
+  if(S.dead>0){ S.dead-=dt; if(S.dead<=0) loadCP(); return; }
+  const p=S.p, m=S.m;
+
+  // hráč
+  if(!p.hidden){
+    let mx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0), my=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
+    const ml=Math.hypot(mx,my); let sp=3.2;
+    if(ml>0){
+      mx/=ml; my/=ml;
+      if((keys.ShiftLeft||keys.ShiftRight) && !p.tired){ sp=5; p.st-=dt*.35; if(p.st<=0){p.st=0;p.tired=true;} }
+      else p.st=Math.min(1,p.st+dt*.2);
+      move(p,mx*sp*dt,my*sp*dt,.3);
+    } else p.st=Math.min(1,p.st+dt*.3);
+    if(p.tired && p.st>.35) p.tired=false;
+  } else p.st=Math.min(1,p.st+dt*.3);
+
+  // sbírání po zemi
+  for(const f of S.fuses) if(!f.got && dist(f,p)<.6) pickFuse(f);
+  for(const t of S.toys) if(t.state==='map' && !S.held && dist(t,p)<.6){ t.state='held'; S.held=t; say('Máš kostku – hoď ji (pravé tl. / Q) a odlákej Bručouna.',3); }
+  for(const c of S.checkpoints) if(dist(c,p)<.7 && (S.cp.x!==c.x||S.cp.y!==c.y)){ S.cp={x:c.x,y:c.y}; saveCP(); say('✔ Checkpoint uložen',2); sound(660,.25,.2,'sine'); }
+
+  // generátor
+  for(let y=0;y<MH;y++) for(let x=0;x<MW;x++) if(grid[y][x]==='G' && Math.hypot(x+.5-p.x,y+.5-p.y)<1.4){
+    if(S.carry>0){ S.placed+=S.carry; S.carry=0; sound(300,.3,.3,'square');
+      if(S.placed>=3){ S.gateOpen=true; m.anger=true; if(!m.awake){m.awake=true;m.mode='wander';}
+        say('Generátor běží! Brána u východu je otevřená – UTEČ!',5); sound(110,1,.4,'sawtooth'); saveCP(); }
+      else say('Zapojeno '+S.placed+'/3 pojistek.',2.5);
+    } else if(S.placed<3 && S.msgT<=0) say('Generátoru chybí pojistky ('+S.placed+'/3).',1.5);
+  }
+  if(tile(Math.floor(p.x),Math.floor(p.y))==='E'){ win(); return; }
+
+  // drapák
+  const g=S.grab;
+  if(g){
+    if(g.out){
+      g.len+=28*dt;
+      const tx=p.x+g.dx*g.len, ty=p.y+g.dy*g.len, c=tile(Math.floor(tx),Math.floor(ty));
+      if(c==='B'){ g.out=false; if(!S.doorOpen){ S.doorOpen=true; say('Cvak! Dveře ke generátoru se otevřely.',3); sound(400,.3,.3,'square'); } }
+      else if(blocksSight(Math.floor(tx),Math.floor(ty))) g.out=false;
+      else {
+        for(const f of S.fuses) if(!f.got && Math.hypot(f.x-tx,f.y-ty)<.45){ g.item=f; g.out=false; break; }
+        if(!g.item) for(const t of S.toys) if(t.state==='map' && Math.hypot(t.x-tx,t.y-ty)<.45){ g.item=t; t.state='grabbed'; g.out=false; break; }
+      }
+      if(g.len>=g.max) g.out=false;
+    } else {
+      g.len-=28*dt;
+      if(g.item){ g.item.x=p.x+g.dx*Math.max(0,g.len); g.item.y=p.y+g.dy*Math.max(0,g.len); }
+      if(g.len<=0){
+        const it=g.item;
+        if(it && S.fuses.includes(it)) pickFuse(it);
+        else if(it){ if(S.held){ it.state='map'; it.x=p.x; it.y=p.y+.01; } else { it.state='held'; S.held=it; say('Máš kostku – hoď ji (pravé tl. / Q).',2.5); } }
+        S.grab=null;
+      }
+    }
+  }
+  // letící kostka
+  const fl=S.flying;
+  if(fl){
+    const st=12*dt, nx=fl.t.x+fl.dx*st, ny=fl.t.y+fl.dy*st;
+    fl.left-=st;
+    if(solid(Math.floor(nx),Math.floor(ny))||fl.left<=0){
+      fl.t.state='map'; S.flying=null; S.noise={x:fl.t.x,y:fl.t.y,t:1}; sound(180,.2,.4,'square');
+    } else { fl.t.x=nx; fl.t.y=ny; }
+  }
+  if(S.noise && S.noise.t>0) S.noise.t-=dt;
+
+  // Bručoun
+  if(!m.awake) return;
+  if(m.grace>0){ m.grace-=dt; return; }
+  const d=dist(m,p);
+  const sees = !p.hidden && d<10 && los(m,p);
+  if(sees){ if(m.mode!=='chase'){ m.path=null; sound(90,.5,.4,'sawtooth'); } m.mode='chase'; m.last={x:p.x,y:p.y}; }
+  else if(m.mode==='chase'){ m.mode='search'; m.target=m.last; m.path=null; }
+  if(S.noise && S.noise.t>.9 && m.mode!=='chase'){ m.mode='search'; m.target={x:S.noise.x,y:S.noise.y}; m.path=null; }
+  if(m.mode!=='chase' && !m.target){
+    for(let k=0;k<30;k++){ const x=1+Math.random()*(MW-2)|0, y=1+Math.random()*(MH-2)|0; if(!solid(x,y)&&bfs(m.x,m.y,x,y)){ m.target={x:x+.5,y:y+.5}; break; } }
+    m.mode='wander'; m.path=null;
+  }
+  const tgt = m.mode==='chase' ? p : m.target;
+  m.repath-=dt;
+  if(tgt && (!m.path || m.repath<=0)){ m.path=bfs(m.x,m.y,tgt.x,tgt.y)||[]; m.repath = m.mode==='chase'?.25:3; }
+  const sp=(m.mode==='chase'?3.7:m.mode==='search'?2.6:1.8)*(m.anger?1.15:1);
+  if(m.path && m.path.length){
+    const n=m.path[0], tx=n.x+.5, ty=n.y+.5, dd=Math.hypot(tx-m.x,ty-m.y);
+    if(dd<.08) m.path.shift(); else { const k=Math.min(sp*dt,dd)/dd; move(m,(tx-m.x)*k,(ty-m.y)*k,.38); }
+  } else if(m.mode==='chase'){
+    const k=Math.min(sp*dt,d)/(d||1); move(m,(p.x-m.x)*k,(p.y-m.y)*k,.38);
+  } else { m.target=null; }
+  if(!p.hidden && dist(m,p)<.7) caught();
+
+  // tlukot srdce
+  S.beat-=dt;
+  if(d<8 && S.beat<=0){ S.beat=.25+d*.12; sound(50,.12,.35*(1-d/9),'sine'); }
+}
+
+function win(){
+  S.won=true; running=false;
+  const t=Math.round(S.time);
+  ov.innerHTML=`<h1 style="color:#5d5">UTEKL JSI!</h1><h2>Kapitola 1 dokončena</h2>
+  <p>Čas: ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')} · Chycen: ${S.deaths}×</p>
+  <p>Bručoun zůstal v továrně… zatím.</p><button onclick="start()">HRÁT ZNOVU</button>`;
+  ov.style.display='flex';
+}
+
+// ---------- kreslení ----------
+let camX=0, camY=0;
+function screenToWorld(sx,sy){ return {x:(sx-cv.width/2)/T+camX, y:(sy-cv.height/2)/T+camY}; }
+function W2S(x,y){ return [(x-camX)*T+cv.width/2, (y-camY)*T+cv.height/2]; }
+const dark = document.createElement('canvas'), dx2 = dark.getContext('2d');
+
+function draw(){
+  const p=S.p, m=S.m;
+  camX=p.x; camY=p.y;
+  cx.fillStyle='#000'; cx.fillRect(0,0,cv.width,cv.height);
+  const x0=Math.max(0,Math.floor(camX-cv.width/2/T)-1), x1=Math.min(MW,Math.ceil(camX+cv.width/2/T)+1);
+  const y0=Math.max(0,Math.floor(camY-cv.height/2/T)-1), y1=Math.min(MH,Math.ceil(camY+cv.height/2/T)+1);
+  for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++){
+    const [sx,sy]=W2S(x,y), c=grid[y][x];
+    cx.fillStyle=(x+y)%2?'#2a2730':'#26232b'; cx.fillRect(sx,sy,T+1,T+1);
+    if(c==='#'){ cx.fillStyle='#3b4a5c'; cx.fillRect(sx,sy,T+1,T+1); cx.fillStyle='#4d6078'; cx.fillRect(sx,sy,T+1,T*.18); }
+    else if(c==='g'){ cx.fillStyle='rgba(150,220,255,.25)'; cx.fillRect(sx,sy,T+1,T+1); cx.strokeStyle='rgba(200,240,255,.6)'; cx.strokeRect(sx+2,sy+2,T-4,T-4);
+      cx.beginPath(); cx.moveTo(sx+T*.2,sy+T*.7); cx.lineTo(sx+T*.5,sy+T*.3); cx.stroke(); }
+    else if(c==='B'){ cx.fillStyle='#555'; cx.fillRect(sx,sy,T+1,T+1); cx.fillStyle=S.doorOpen?'#5d5':'#e22';
+      cx.beginPath(); cx.arc(sx+T/2,sy+T/2,T*.28,0,7); cx.fill(); }
+    else if(c==='d'){ if(!S.doorOpen){ cx.fillStyle='#8a5a2b'; cx.fillRect(sx,sy+T*.1,T,T*.8); cx.fillStyle='#e22'; cx.fillRect(sx+T*.4,sy+T*.4,T*.2,T*.2); } }
+    else if(c==='X'){ if(!S.gateOpen){ for(let i=0;i<4;i++){ cx.fillStyle=i%2?'#222':'#fc3'; cx.fillRect(sx+i*T/4,sy,T/4+1,T); } } }
+    else if(c==='E'){ cx.fillStyle='#1a5a2a'; cx.fillRect(sx,sy,T+1,T+1); cx.fillStyle='#7f7'; cx.font=`bold ${T*.28}px sans-serif`; cx.textAlign='center'; cx.fillText('VÝCHOD',sx+T/2,sy+T*.6); }
+    else if(c==='G'){ cx.fillStyle='#444'; cx.fillRect(sx+2,sy+2,T-4,T-4); for(let i=0;i<3;i++){ cx.fillStyle=i<S.placed?'#fd3':'#111'; cx.fillRect(sx+T*(.15+i*.25),sy+T*.3,T*.2,T*.4); } }
+    else if(c==='H'){ cx.fillStyle='#6b7178'; cx.fillRect(sx+3,sy+1,T-6,T-2); cx.fillStyle='#333'; for(let i=0;i<3;i++) cx.fillRect(sx+T*.3,sy+T*(.2+i*.12),T*.4,T*.05); }
+  }
+  for(const c of S.checkpoints){ const [sx,sy]=W2S(c.x,c.y), on=S.cp.x===c.x&&S.cp.y===c.y;
+    cx.strokeStyle=on?'#5f5':'#3a6'; cx.lineWidth=3; cx.beginPath(); cx.arc(sx,sy,T*.38,0,7); cx.stroke(); cx.lineWidth=1;
+    if(on){ cx.fillStyle='rgba(90,255,90,.25)'; cx.fill(); } }
+  for(const f of S.fuses) if(!f.got){ const [sx,sy]=W2S(f.x,f.y); cx.fillStyle='#fd3'; cx.fillRect(sx-T*.12,sy-T*.22,T*.24,T*.44); cx.fillStyle='#a80'; cx.fillRect(sx-T*.12,sy-T*.05,T*.24,T*.1); }
+  for(const t of S.toys) if(t.state==='map'||t.state==='flying'||t.state==='grabbed'){ const [sx,sy]=W2S(t.x,t.y); cx.fillStyle=t.col; cx.fillRect(sx-T*.18,sy-T*.18,T*.36,T*.36); cx.strokeStyle='#000'; cx.strokeRect(sx-T*.18,sy-T*.18,T*.36,T*.36); }
+
+  // Bručoun
+  const [mx,my]=W2S(m.x,m.y), R=T*.48;
+  cx.fillStyle='#6b4a2e';
+  cx.beginPath(); cx.arc(mx-R*.7,my-R*.75,R*.35,0,7); cx.arc(mx+R*.7,my-R*.75,R*.35,0,7); cx.fill();
+  cx.beginPath(); cx.arc(mx,my,R,0,7); cx.fill();
+  cx.fillStyle='#c9a77c'; cx.beginPath(); cx.ellipse(mx,my+R*.35,R*.45,R*.32,0,0,7); cx.fill();
+  cx.strokeStyle='#222'; cx.lineWidth=2; cx.beginPath(); cx.moveTo(mx-R*.35,my+R*.4); cx.lineTo(mx+R*.35,my+R*.4);
+  for(let i=-3;i<=3;i++){ cx.moveTo(mx+i*R*.1,my+R*.32); cx.lineTo(mx+i*R*.1,my+R*.48); } cx.stroke(); cx.lineWidth=1;
+  cx.strokeStyle='#3a2'; cx.beginPath(); cx.moveTo(mx+R*.2,my-R*.9); cx.lineTo(mx+R*.5,my-R*.5); cx.stroke(); // šev
+
+  // hráč + drapák
+  const [px,py]=W2S(p.x,p.y);
+  if(S.grab){ const g=S.grab, [gx,gy]=W2S(p.x+g.dx*g.len,p.y+g.dy*g.len);
+    cx.strokeStyle='#9aa'; cx.lineWidth=3; cx.beginPath(); cx.moveTo(px,py); cx.lineTo(gx,gy); cx.stroke();
+    const a=Math.atan2(g.dy,g.dx); cx.strokeStyle='#e33'; cx.lineWidth=4;
+    for(const o of [-.6,0,.6]){ cx.beginPath(); cx.moveTo(gx,gy); cx.lineTo(gx+Math.cos(a+o)*T*.25,gy+Math.sin(a+o)*T*.25); cx.stroke(); } cx.lineWidth=1; }
+  if(!p.hidden){
+    const w=screenToWorld(mouse.x,mouse.y), a=Math.atan2(w.y-p.y,w.x-p.x);
+    cx.fillStyle='#e33'; cx.beginPath(); cx.arc(px-Math.cos(a)*T*.18,py-Math.sin(a)*T*.18,T*.17,0,7); cx.fill(); // batoh
+    cx.fillStyle='#4a7bd0'; cx.beginPath(); cx.arc(px,py,T*.27,0,7); cx.fill();
+    cx.fillStyle='#f2c9a0'; cx.beginPath(); cx.arc(px+Math.cos(a)*T*.1,py+Math.sin(a)*T*.1,T*.13,0,7); cx.fill();
+  }
+
+  // tma
+  dark.width=cv.width; dark.height=cv.height;
+  dx2.globalCompositeOperation='source-over'; dx2.fillStyle=p.hidden?'rgba(0,0,0,.97)':'rgba(0,0,0,.94)'; dx2.fillRect(0,0,dark.width,dark.height);
+  dx2.globalCompositeOperation='destination-out';
+  const light=(x,y,r)=>{ const [sx,sy]=W2S(x,y), gr=dx2.createRadialGradient(sx,sy,0,sx,sy,r*T); gr.addColorStop(0,'rgba(0,0,0,1)'); gr.addColorStop(.6,'rgba(0,0,0,.8)'); gr.addColorStop(1,'rgba(0,0,0,0)'); dx2.fillStyle=gr; dx2.fillRect(sx-r*T,sy-r*T,r*T*2,r*T*2); };
+  light(p.x,p.y,p.hidden?2:5);
+  for(const c of S.checkpoints) light(c.x,c.y,1.3);
+  for(const f of S.fuses) if(!f.got) light(f.x,f.y,.9);
+  for(let y=0;y<MH;y++) for(let x=0;x<MW;x++) if(grid[y][x]==='E'||grid[y][x]==='G') light(x+.5,y+.5,1.6);
+  cx.drawImage(dark,0,0);
+  if(p.hidden){ cx.fillStyle='rgba(20,20,20,.9)'; for(let i=0;i<6;i++) cx.fillRect(0,i*cv.height/6,cv.width,cv.height/12); }
+
+  // oči ve tmě
+  if(m.awake || dist(m,p)<7){ const glow=m.mode==='chase'?'#f22':'#a11';
+    cx.fillStyle=glow; cx.shadowColor='#f00'; cx.shadowBlur=12;
+    cx.beginPath(); cx.arc(mx-R*.35,my-R*.2,R*.13,0,7); cx.arc(mx+R*.35,my-R*.2,R*.13,0,7); cx.fill(); cx.shadowBlur=0; }
+
+  if(m.mode==='chase' && m.awake){ const v=cx.createRadialGradient(cv.width/2,cv.height/2,cv.height*.3,cv.width/2,cv.height/2,cv.height*.8);
+    v.addColorStop(0,'rgba(255,0,0,0)'); v.addColorStop(1,`rgba(255,0,0,${.25+.1*Math.sin(S.time*10)})`); cx.fillStyle=v; cx.fillRect(0,0,cv.width,cv.height); }
+
+  // HUD
+  cx.fillStyle='rgba(0,0,0,.6)'; cx.fillRect(10,10,250,92);
+  cx.fillStyle='#fd3'; cx.font='16px sans-serif'; cx.textAlign='left';
+  cx.fillText(`Pojistky: ${S.carry} v ruce · ${S.placed}/3 v generátoru`,20,32);
+  cx.fillStyle='#ccc'; cx.fillText('Kostka: '+(S.held?'ano (pravé tl./Q)':'ne'),20,54);
+  cx.fillText('Chycen: '+S.deaths+'×',20,76);
+  cx.fillStyle='#333'; cx.fillRect(20,84,220,8); cx.fillStyle=p.tired?'#a33':'#5cf'; cx.fillRect(20,84,220*p.st,8);
+  if(S.msgT>0){ cx.globalAlpha=Math.min(1,S.msgT); cx.fillStyle='#fff'; cx.font='bold 22px sans-serif'; cx.textAlign='center'; cx.fillText(S.msg,cv.width/2,cv.height-50); cx.globalAlpha=1; }
+  if(S.dead>0){ cx.fillStyle=`rgba(120,0,0,${Math.min(.9,(2-S.dead)*1.5)})`; cx.fillRect(0,0,cv.width,cv.height);
+    cx.fillStyle='#fff'; cx.font='bold 46px sans-serif'; cx.textAlign='center'; cx.fillText(S.deathText,cv.width/2,cv.height/2);
+    cx.font='20px sans-serif'; cx.fillText('Návrat na checkpoint…',cv.width/2,cv.height/2+40); }
+}
+
+// ---------- zvuk ----------
+let AC=null;
+function sound(f,dur,vol,type){
+  if(!AC) return;
+  const o=AC.createOscillator(), g=AC.createGain(); o.type=type||'sine'; o.frequency.value=f;
+  g.gain.setValueAtTime(vol,AC.currentTime); g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+dur);
+  o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime+dur);
+}
+
+// ---------- vstup + smyčka ----------
+addEventListener('keydown',e=>{ keys[e.code]=true; if(!running) return; if(e.code==='KeyE') interact(); if(e.code==='KeyQ') throwToy(); if(e.code==='Space') e.preventDefault(); });
+addEventListener('keyup',e=>keys[e.code]=false);
+cv.addEventListener('mousemove',e=>{ mouse.x=e.clientX; mouse.y=e.clientY; });
+cv.addEventListener('mousedown',e=>{ if(!running) return; if(e.button===0) shootGrab(); if(e.button===2) throwToy(); });
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+const ov=document.getElementById('ov');
+function start(){ try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} init(); ov.style.display='none'; running=true; }
+document.getElementById('start').onclick=start;
+let last=performance.now();
+function loop(now){ const dt=Math.min(.05,(now-last)/1000); last=now; if(running) update(dt); if(S) draw(); requestAnimationFrame(loop); }
+init(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
