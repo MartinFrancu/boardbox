@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Button Race</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #1b1d24; color: #fff; font-family: system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  #wrap { flex: 1; position: relative; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #msg { position: absolute; top: 12%; left: 0; right: 0; text-align: center; font-size: 8vmin; font-weight: 800;
+    pointer-events: none; text-shadow: 0 4px 12px #000; }
+  #controls { display: flex; height: 30vh; }
+  button { flex: 1; border: none; font-size: 6vmin; font-weight: 800; color: #fff; cursor: pointer; }
+  button:active, button.down { filter: brightness(1.4); }
+  #red { background: #d63b3b; }
+  #blue { background: #3b6fd6; }
+  #restart { flex: 0 0 22%; background: #444; font-size: 4vmin; }
+  small { display: block; font-size: 3vmin; opacity: .7; font-weight: 400; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c"></canvas><div id="msg">Press to run!</div></div>
+<div id="controls">
+  <button id="red">RED<small>key A</small></button>
+  <button id="restart">Restart<small>Space</small></button>
+  <button id="blue">BLUE<small>key L</small></button>
+</div>
+<script>
+const STEP = 0.025;               // how far one press moves (track = 1.0)
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const msg = document.getElementById('msg');
+const players = { red: { pos: 0, color: '#ff4d4d' }, blue: { pos: 0, color: '#4d8bff' } };
+let winner = null, particles = [];
+
+function resize() { cv.width = cv.clientWidth * devicePixelRatio; cv.height = cv.clientHeight * devicePixelRatio; }
+addEventListener('resize', resize); resize();
+
+function geo() {
+  const W = cv.width, H = cv.height;
+  return { x0: W * 0.08, x1: W * 0.88, laneR: H * 0.38, laneB: H * 0.68, r: Math.min(W, H) * 0.05 };
+}
+
+function press(name) {
+  if (winner) return;
+  const p = players[name];
+  p.pos = Math.min(1, p.pos + STEP);
+  if (p.pos >= 1) win(name);
+}
+
+function win(name) {
+  winner = name;
+  msg.textContent = (name === 'red' ? 'RED' : 'BLUE') + ' WINS!';
+  msg.style.color = players[name].color;
+  const g = geo(), y = name === 'red' ? g.laneR : g.laneB;
+  for (let i = 0; i < 250; i++) {
+    const a = Math.random() * Math.PI * 2, s = Math.random() * 12 + 2;
+    particles.push({ x: g.x1, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 4, life: 1,
+      c: Math.random() < 0.6 ? players[name].color : ['#ffd84d', '#fff'][i % 2] });
+  }
+}
+
+function restart() {
+  players.red.pos = players.blue.pos = 0; winner = null; particles = [];
+  msg.textContent = 'Press to run!'; msg.style.color = '#fff';
+}
+
+// on-screen buttons (touch + mouse)
+for (const name of ['red', 'blue']) {
+  document.getElementById(name).addEventListener('pointerdown', e => { e.preventDefault(); press(name); });
+}
+document.getElementById('restart').addEventListener('pointerdown', restart);
+// keyboard
+addEventListener('keydown', e => {
+  if (e.repeat) return;               // holding the key does not count
+  const k = e.key.toLowerCase();
+  if (k === 'a') press('red');
+  if (k === 'l') press('blue');
+  if (k === ' ') restart();
+});
+
+function draw() {
+  const W = cv.width, H = cv.height, g = geo();
+  ctx.clearRect(0, 0, W, H);
+  // track
+  ctx.fillStyle = '#7a4a2a';
+  ctx.fillRect(g.x0 - g.r, g.laneR - g.r * 1.6, g.x1 - g.x0 + g.r * 3, g.laneB - g.laneR + g.r * 3.2);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * devicePixelRatio; ctx.setLineDash([20, 15]);
+  ctx.beginPath(); ctx.moveTo(g.x0 - g.r, (g.laneR + g.laneB) / 2); ctx.lineTo(g.x1 + g.r * 2, (g.laneR + g.laneB) / 2); ctx.stroke();
+  ctx.setLineDash([]);
+  // finish line (checkered)
+  const top = g.laneR - g.r * 1.6, bot = g.laneB + g.r * 1.6, sq = g.r * 0.5;
+  for (let y = top, row = 0; y < bot; y += sq, row++)
+    for (let c = 0; c < 2; c++) {
+      ctx.fillStyle = (row + c) % 2 ? '#000' : '#fff';
+      ctx.fillRect(g.x1 + g.r + c * sq, y, sq, Math.min(sq, bot - y));
+    }
+  // runners
+  for (const [name, y] of [['red', g.laneR], ['blue', g.laneB]]) {
+    const p = players[name], x = g.x0 + (g.x1 + g.r * 1.5 - g.x0) * p.pos;
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(x, y, g.r, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 4 * devicePixelRatio; ctx.strokeStyle = '#fff'; ctx.stroke();
+  }
+  // particles
+  for (const q of particles) {
+    q.x += q.vx; q.y += q.vy; q.vy += 0.3; q.vx *= 0.99; q.life -= 0.008;
+    ctx.globalAlpha = Math.max(0, q.life); ctx.fillStyle = q.c;
+    ctx.fillRect(q.x, q.y, 6 * devicePixelRatio, 6 * devicePixelRatio);
+  }
+  ctx.globalAlpha = 1;
+  particles = particles.filter(q => q.life > 0);
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
