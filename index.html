@@ -1,23 +1,31 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Minotaur maze</title>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Minotaur maze</title>
 <meta name="claude:search" content="A dark maze chase game. You move with the arrow keys through a pitch-black labyrinth looking for the exit while a horned Minotaur hunts you. The only light is the torch above his head, so you always see where he is but barely see yourself.">
 <style>
-html,body{margin:0;height:100%;background:#000;color:#ccc;font-family:sans-serif;overflow:hidden}
+html,body{margin:0;height:100%;background:#000;color:#ccc;font-family:sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{display:block;margin:0 auto}
 #hud{position:fixed;top:8px;left:0;right:0;text-align:center;font-size:14px;pointer-events:none}
-#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:32px;color:#fff;pointer-events:none;text-shadow:0 0 10px #000}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:28px;color:#fff;pointer-events:none;text-shadow:0 0 10px #000}
+#msg.on{pointer-events:auto}
+#pad{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:none;grid-template:repeat(3,64px)/repeat(3,64px);gap:4px}
+#pad button{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:12px;color:#ddd;font-size:26px;touch-action:none}
+#pad button.on{background:rgba(255,180,60,.4)}
+body.touch #pad{display:grid}
 </style></head><body>
-<div id="hud">Arrows/WASD to move · find the green exit · R to restart</div>
+<div id="hud">Arrows/WASD or buttons to move · find the green exit</div>
 <div id="msg"></div>
 <canvas id="c"></canvas>
+<div id="pad"><span></span><button data-k="arrowup">▲</button><span></span><button data-k="arrowleft">◀</button><button data-k="r">↻</button><button data-k="arrowright">▶</button><span></span><button data-k="arrowdown">▼</button><span></span></div>
 <script>
-const W=21,H=15;            // maze cells (odd-sized grid of walls/floor)
+const touch=matchMedia('(pointer:coarse)').matches;if(touch)document.body.classList.add('touch');
+const portrait=innerHeight>innerWidth;
+const W=portrait?10:21,H=portrait?15:15;   // maze cells, fit to screen shape
 const GW=W*2+1,GH=H*2+1;    // tile grid
 let T, cv=document.getElementById('c'), ctx=cv.getContext('2d');
 const dark=document.createElement('canvas'), dctx=dark.getContext('2d');
-let grid,player,mino,exit,state,keys={},time;
+let grid,player,mino,exit,state,keys={},time,queued=null;
 
-function resize(){T=Math.floor(Math.min(innerWidth/GW,(innerHeight-30)/GH));cv.width=dark.width=GW*T;cv.height=dark.height=GH*T}
+function resize(){const padH=touch?220:0;T=Math.max(6,Math.floor(Math.min(innerWidth/GW,(innerHeight-30-padH)/GH)));cv.style.marginTop="28px";cv.width=dark.width=GW*T;cv.height=dark.height=GH*T}
 addEventListener('resize',resize);
 
 function gen(){
@@ -37,7 +45,7 @@ function gen(){
 function reset(){gen();
   player={x:1,y:1,px:1,py:1,t:1,speed:7};
   mino={x:GW-2,y:GH-2,px:GW-2,py:GH-2,t:1,speed:4.2};
-  exit={x:GW-2,y:1};state='play';time=0;document.getElementById('msg').textContent='';}
+  exit={x:GW-2,y:1};state='play';time=0;const m=document.getElementById('msg');m.textContent='';m.classList.remove('on');}
 
 // BFS next step from (sx,sy) toward (tx,ty)
 function nextStep(sx,sy,tx,ty){
@@ -57,9 +65,15 @@ const pos=e=>{const k=Math.min(e.t,1);return[(e.px+(e.x-e.px)*k+.5)*T,(e.py+(e.y
 
 addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key.toLowerCase()==='r')reset();if(e.key.startsWith('Arrow'))e.preventDefault()});
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
-function input(){let dx=0,dy=0;
+for(const b of document.querySelectorAll('#pad button')){const k=b.dataset.k;
+  b.addEventListener('pointerdown',e=>{e.preventDefault();if(k==='r'){reset();return}keys[k]=1;queued=k;b.classList.add('on')});
+  for(const ev of ['pointerup','pointercancel','pointerleave'])b.addEventListener(ev,()=>{keys[k]=0;b.classList.remove('on')});}
+document.getElementById('msg').addEventListener('pointerdown',()=>{if(state!=='play')reset()});
+addEventListener('contextmenu',e=>e.preventDefault());
+function input(){let dx=0,dy=0;const q=queued;queued=null;if(q){keys[q]=keys[q]||2}
   if(keys.arrowleft||keys.a)dx=-1;else if(keys.arrowright||keys.d)dx=1;
   else if(keys.arrowup||keys.w)dy=-1;else if(keys.arrowdown||keys.s)dy=1;
+  if(q&&keys[q]===2)keys[q]=0;
   return dx||dy?[player.x+dx,player.y+dy]:null;}
 
 let last=performance.now();
@@ -69,8 +83,8 @@ function loop(now){const dt=Math.min((now-last)/1000,.05);last=now;
     moveEnt(player,dt,input);
     moveEnt(mino,dt,()=>nextStep(mino.x,mino.y,player.x,player.y));
     const [a,b]=pos(player),[c,d]=pos(mino);
-    if(Math.hypot(a-c,b-d)<T*.7){state='dead';document.getElementById('msg').textContent='The Minotaur got you. Press R';}
-    if(player.x===exit.x&&player.y===exit.y&&player.t>=1){state='win';document.getElementById('msg').textContent=`Escaped in ${time.toFixed(1)}s! Press R`;}
+    if(Math.hypot(a-c,b-d)<T*.7){state='dead';document.getElementById('msg').textContent='The Minotaur got you. '+(touch?'Tap':'Press R')+' to retry';document.getElementById('msg').classList.add('on');}
+    if(player.x===exit.x&&player.y===exit.y&&player.t>=1){state='win';document.getElementById('msg').textContent=`Escaped in ${time.toFixed(1)}s! `+(touch?'Tap':'Press R')+' to play again';document.getElementById('msg').classList.add('on');}
   }
   draw(now);requestAnimationFrame(loop);}
 
@@ -80,7 +94,7 @@ function draw(now){
   for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(grid[y][x])ctx.fillRect(x*T,y*T,T,T);
   ctx.fillStyle='#3f3';ctx.fillRect(exit.x*T+T*.2,exit.y*T+T*.2,T*.6,T*.6);
   const [px,py]=pos(player),[mx,my]=pos(mino);
-  ctx.fillStyle='#4af';ctx.beginPath();ctx.arc(px,py,T*.32,0,7);ctx.fill();
+  ctx.fillStyle='#bfe8ff';ctx.beginPath();ctx.arc(px,py,T*.36,0,7);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1.5,T*.08);ctx.stroke();
   ctx.fillStyle='#a22';ctx.beginPath();ctx.arc(mx,my,T*.42,0,7);ctx.fill();
   ctx.strokeStyle='#eee';ctx.lineWidth=T*.1;ctx.beginPath();       // horns
   ctx.moveTo(mx-T*.35,my-T*.15);ctx.lineTo(mx-T*.5,my-T*.55);ctx.moveTo(mx+T*.35,my-T*.15);ctx.lineTo(mx+T*.5,my-T*.55);ctx.stroke();
@@ -91,7 +105,7 @@ function draw(now){
   const light=(x,y,r)=>{const g=dctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(.6,'rgba(0,0,0,.8)');g.addColorStop(1,'rgba(0,0,0,0)');dctx.fillStyle=g;dctx.fillRect(x-r,y-r,r*2,r*2)};
   const flick=1+Math.sin(now/60)*.04+Math.sin(now/23)*.03;
   light(mx,my,T*3.2*flick);       // the Minotaur's torch
-  light(px,py,T*0.9);             // you barely see your own feet
+  light(px,py,T*2.2);             // your own small lantern
   if(state!=='play')light(cv.width/2,cv.height/2,cv.width);
   ctx.drawImage(dark,0,0);
   // warm glow + flame above his head
@@ -99,6 +113,8 @@ function draw(now){
   const g=ctx.createRadialGradient(mx,my,0,mx,my,T*3*flick);g.addColorStop(0,'rgba(255,140,40,.25)');g.addColorStop(1,'rgba(255,100,0,0)');
   ctx.fillStyle=g;ctx.fillRect(mx-T*3.2,my-T*3.2,T*6.4,T*6.4);
   ctx.globalCompositeOperation='source-over';
+  const pg=ctx.createRadialGradient(px,py,0,px,py,T*2);pg.addColorStop(0,'rgba(150,200,255,.18)');pg.addColorStop(1,'rgba(150,200,255,0)');
+  ctx.globalCompositeOperation='lighter';ctx.fillStyle=pg;ctx.fillRect(px-T*2,py-T*2,T*4,T*4);ctx.globalCompositeOperation='source-over';
   ctx.fillStyle='#ffb030';ctx.beginPath();ctx.arc(mx,my-T*.75,T*.16*flick,0,7);ctx.fill();
   ctx.fillStyle='#fff6c0';ctx.beginPath();ctx.arc(mx,my-T*.75,T*.07,0,7);ctx.fill();
 }
