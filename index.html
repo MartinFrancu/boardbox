@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Minotaur Maze</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#ccc;font-family:sans-serif;overflow:hidden}
+canvas{display:block;margin:0 auto}
+#hud{position:fixed;top:8px;left:0;right:0;text-align:center;font-size:14px;pointer-events:none}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:32px;color:#fff;pointer-events:none;text-shadow:0 0 10px #000}
+</style></head><body>
+<div id="hud">Arrows/WASD to move · find the green exit · R to restart</div>
+<div id="msg"></div>
+<canvas id="c"></canvas>
+<script>
+const W=21,H=15;            // maze cells (odd-sized grid of walls/floor)
+const GW=W*2+1,GH=H*2+1;    // tile grid
+let T, cv=document.getElementById('c'), ctx=cv.getContext('2d');
+const dark=document.createElement('canvas'), dctx=dark.getContext('2d');
+let grid,player,mino,exit,state,keys={},time;
+
+function resize(){T=Math.floor(Math.min(innerWidth/GW,(innerHeight-30)/GH));cv.width=dark.width=GW*T;cv.height=dark.height=GH*T}
+addEventListener('resize',resize);
+
+function gen(){
+  grid=Array.from({length:GH},()=>Array(GW).fill(1));
+  const st=[[0,0]],seen=new Set(['0,0']);grid[1][1]=0;
+  while(st.length){const [x,y]=st[st.length-1];
+    const n=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>[x+dx,y+dy,dx,dy])
+      .filter(([a,b])=>a>=0&&b>=0&&a<W&&b<H&&!seen.has(a+','+b));
+    if(!n.length){st.pop();continue}
+    const [a,b,dx,dy]=n[Math.random()*n.length|0];
+    grid[y*2+1+dy][x*2+1+dx]=0;grid[b*2+1][a*2+1]=0;seen.add(a+','+b);st.push([a,b]);}
+  // knock out some walls so there are loops (escape routes)
+  for(let i=0;i<W*H/6;i++){const x=1+(Math.random()*(GW-2)|0),y=1+(Math.random()*(GH-2)|0);
+    if(grid[y][x]&&((grid[y][x-1]===0&&grid[y][x+1]===0)||(grid[y-1][x]===0&&grid[y+1][x]===0)))grid[y][x]=0;}
+}
+
+function reset(){gen();
+  player={x:1,y:1,px:1,py:1,t:1,speed:7};
+  mino={x:GW-2,y:GH-2,px:GW-2,py:GH-2,t:1,speed:4.2};
+  exit={x:GW-2,y:1};state='play';time=0;document.getElementById('msg').textContent='';}
+
+// BFS next step from (sx,sy) toward (tx,ty)
+function nextStep(sx,sy,tx,ty){
+  const prev=new Map(),q=[[tx,ty]];prev.set(tx+','+ty,null);
+  while(q.length){const [x,y]=q.shift();if(x===sx&&y===sy)break;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy,k=a+','+b;
+      if(!grid[b][a]&&!prev.has(k)){prev.set(k,[x,y]);q.push([a,b])}}}
+  return prev.get(sx+','+sy)||[sx,sy];
+}
+
+function moveEnt(e,dt,choose){
+  e.t+=dt*e.speed;
+  if(e.t>=1){e.px=e.x;e.py=e.y;const n=choose();
+    if(n&&!grid[n[1]][n[0]]&&(n[0]!==e.x||n[1]!==e.y)){e.x=n[0];e.y=n[1];e.t=0}else e.t=1;}
+}
+const pos=e=>{const k=Math.min(e.t,1);return[(e.px+(e.x-e.px)*k+.5)*T,(e.py+(e.y-e.py)*k+.5)*T]};
+
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key.toLowerCase()==='r')reset();if(e.key.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+function input(){let dx=0,dy=0;
+  if(keys.arrowleft||keys.a)dx=-1;else if(keys.arrowright||keys.d)dx=1;
+  else if(keys.arrowup||keys.w)dy=-1;else if(keys.arrowdown||keys.s)dy=1;
+  return dx||dy?[player.x+dx,player.y+dy]:null;}
+
+let last=performance.now();
+function loop(now){const dt=Math.min((now-last)/1000,.05);last=now;
+  if(state==='play'){time+=dt;
+    mino.speed=4.2+time*0.04;            // he gets faster over time
+    moveEnt(player,dt,input);
+    moveEnt(mino,dt,()=>nextStep(mino.x,mino.y,player.x,player.y));
+    const [a,b]=pos(player),[c,d]=pos(mino);
+    if(Math.hypot(a-c,b-d)<T*.7){state='dead';document.getElementById('msg').textContent='The Minotaur got you. Press R';}
+    if(player.x===exit.x&&player.y===exit.y&&player.t>=1){state='win';document.getElementById('msg').textContent=`Escaped in ${time.toFixed(1)}s! Press R`;}
+  }
+  draw(now);requestAnimationFrame(loop);}
+
+function draw(now){
+  ctx.fillStyle='#2a2520';ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.fillStyle='#6b5a45';
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(grid[y][x])ctx.fillRect(x*T,y*T,T,T);
+  ctx.fillStyle='#3f3';ctx.fillRect(exit.x*T+T*.2,exit.y*T+T*.2,T*.6,T*.6);
+  const [px,py]=pos(player),[mx,my]=pos(mino);
+  ctx.fillStyle='#4af';ctx.beginPath();ctx.arc(px,py,T*.32,0,7);ctx.fill();
+  ctx.fillStyle='#a22';ctx.beginPath();ctx.arc(mx,my,T*.42,0,7);ctx.fill();
+  ctx.strokeStyle='#eee';ctx.lineWidth=T*.1;ctx.beginPath();       // horns
+  ctx.moveTo(mx-T*.35,my-T*.15);ctx.lineTo(mx-T*.5,my-T*.55);ctx.moveTo(mx+T*.35,my-T*.15);ctx.lineTo(mx+T*.5,my-T*.55);ctx.stroke();
+
+  // darkness layer with lights cut out
+  dctx.globalCompositeOperation='source-over';dctx.fillStyle='rgba(0,0,0,.985)';dctx.fillRect(0,0,dark.width,dark.height);
+  dctx.globalCompositeOperation='destination-out';
+  const light=(x,y,r)=>{const g=dctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(.6,'rgba(0,0,0,.8)');g.addColorStop(1,'rgba(0,0,0,0)');dctx.fillStyle=g;dctx.fillRect(x-r,y-r,r*2,r*2)};
+  const flick=1+Math.sin(now/60)*.04+Math.sin(now/23)*.03;
+  light(mx,my,T*3.2*flick);       // the Minotaur's torch
+  light(px,py,T*0.9);             // you barely see your own feet
+  if(state!=='play')light(cv.width/2,cv.height/2,cv.width);
+  ctx.drawImage(dark,0,0);
+  // warm glow + flame above his head
+  ctx.globalCompositeOperation='lighter';
+  const g=ctx.createRadialGradient(mx,my,0,mx,my,T*3*flick);g.addColorStop(0,'rgba(255,140,40,.25)');g.addColorStop(1,'rgba(255,100,0,0)');
+  ctx.fillStyle=g;ctx.fillRect(mx-T*3.2,my-T*3.2,T*6.4,T*6.4);
+  ctx.globalCompositeOperation='source-over';
+  ctx.fillStyle='#ffb030';ctx.beginPath();ctx.arc(mx,my-T*.75,T*.16*flick,0,7);ctx.fill();
+  ctx.fillStyle='#fff6c0';ctx.beginPath();ctx.arc(mx,my-T*.75,T*.07,0,7);ctx.fill();
+}
+resize();reset();requestAnimationFrame(loop);
+</script></body></html>
